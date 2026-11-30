@@ -19,7 +19,15 @@ from django.db.models import F
 from django.utils import timezone
 
 from core import services
-from core.models import CameraCheck, CameraEvent, RecognitionSettings, Session, Student, VisibilityInterval
+from core.models import (
+    CameraCheck,
+    CameraEvent,
+    HeadcountSample,
+    RecognitionSettings,
+    Session,
+    Student,
+    VisibilityInterval,
+)
 
 from .engine import FaceEngine
 from .hub import CameraHub, FaceMark
@@ -29,18 +37,29 @@ from .matcher import (
     UNKNOWN,
     Candidate,
     ConfirmationTracker,
+    Decision,
     Gallery,
     MatchParams,
     VisibilityTracker,
     decide_frame,
+    estimate_yaw_deg,
 )
 from .preview import PreviewServer
+from .tracker import FaceTracker, HeadcountSampler
 
 log = logging.getLogger("vision.worker")
 
 HEARTBEAT_SECONDS = 2.0
 GALLERY_RELOAD_SECONDS = 10.0
 INTERVAL_FLUSH_SECONDS = 5.0
+HEADCOUNT_SECONDS = 5.0
+# Andoza hisoblash eng qimmat bosqich (~5 ms/yuz): 40 o'quvchida har kadrda hammasini hisoblash
+# 5 kadr/s talabini buzadi. Tanilgan yuz kuzatiladi va sekundiga bir marta qayta tekshiriladi.
+MAX_EMBED_PER_FRAME = 10
+REVERIFY_SECONDS = 1.0
+IDENTITY_TTL_SECONDS = 10.0  # shuncha vaqt qayta tasdiqlanmasa, ism kuzatuvdan olinadi
+CONFIRM_MIN_GAP_SECONDS = 0.3
+MIN_VOTE_SHARE = 0.6  # bitta odamning sifatli kadrlarida shu ulushi bitta o'quvchiga mos kelishi kerak
 
 
 class SessionRunner(threading.Thread):
@@ -101,9 +120,15 @@ class SessionRunner(threading.Thread):
             services.set_session_status(self.session_id, Session.Status.CONNECTING)
             url = s.camera.rtsp_url
 
-            engine = FaceEngine(det_score_threshold=cfg.det_score_threshold)
+            # Sanash uchun past chegara; tanishga faqat det_score_threshold dan o'tgan yuzlar kiradi
+            self.det_score = cfg.det_score_threshold
+            engine = FaceEngine(det_score_threshold=min(cfg.det_score_threshold, cfg.headcount_score_threshold))
+            self.frontal_max_yaw = cfg.frontal_max_yaw_deg
+            self.tracker = FaceTracker(hold_seconds=cfg.headcount_hold_seconds)
+            self.headcount = HeadcountSampler()
             self.gallery = self._load_gallery()
-            self.confirm = ConfirmationTracker(self.params.confirm_frames, self.params.confirm_window_seconds)
+            self.confirm = ConfirmationTracker(self.params.confirm_frames, self.params.confirm_window_seconds,
+                                               CONFIRM_MIN_GAP_SECONDS)
             # Qayta ishga tushganda (worker restart) avval tasdiqlanganlar qayta hisoblanmaydi
             self.confirm.confirmed |= set(
                 s.records.filter(camera_status="recognized").values_list("student_id", flat=True)
@@ -120,6 +145,7 @@ class SessionRunner(threading.Thread):
             next_hb = time.monotonic()
             next_gallery = time.monotonic() + GALLERY_RELOAD_SECONDS
             next_flush = time.monotonic() + INTERVAL_FLUSH_SECONDS
+            next_count = time.monotonic() + HEADCOUNT_SECONDS
             min_period = 1.0 / self.max_fps
             last_proc = 0.0
 
@@ -137,6 +163,9 @@ class SessionRunner(threading.Thread):
                     next_flush = now_m + INTERVAL_FLUSH_SECONDS
                     self.visibility.expire(timezone.now())
                     self._flush_intervals()
+                if now_m >= next_count:
+                    next_count = now_m + HEADCOUNT_SECONDS
+                    self._flush_headcount()
 
                 frame, frame_time, seq = entry.grabber.latest()
                 if frame is None or seq == last_seq or (now_m - last_proc) < min_period:
@@ -155,11 +184,14 @@ class SessionRunner(threading.Thread):
                 if entry.session_id == self.session_id:
                     entry.session_id = None
                     entry.marks = []
+                    entry.people = None
                 self.hub.release(self.camera_id, self.hub_key, listener=self)
             try:
                 if hasattr(self, "visibility"):
                     self.visibility.close_all()
                     self._flush_intervals()
+                if hasattr(self, "headcount"):
+                    self._flush_headcount()
                 self._heartbeat(final=True)
             except Exception:
                 log.exception("session %s: final flush failed", self.session_id)
@@ -173,58 +205,100 @@ class SessionRunner(threading.Thread):
         return Gallery(ids, vecs)
 
     def _process(self, engine: FaceEngine, frame: np.ndarray, frame_time):
-        p = self.params
         faces = engine.detect(frame, self.detect_max_width)
         self.frames += 1
         self.faces += len(faces)
-        candidates, boxes, marks = [], [], []
-        # Juda kichik yuzlar uchun andoza hisoblanmaydi (CPU tejash) — ular baribir ishonchsiz
-        skip_below = p.min_face_px * 0.6
-        for row in faces:
-            box = tuple(int(v) for v in row[:4])
-            size = int(min(row[2], row[3]))
-            if size < skip_below:
-                marks.append(FaceMark(box, "small", f"{size}px kichik", size, False))
-                continue
-            df = engine.analyze(frame, row)
-            sid1, s1, sid2, s2 = self.gallery.best_two(df.feature)
-            q_ok = df.quality.passes(p.min_face_px, p.min_blur_var, p.max_yaw_deg)
-            candidates.append(Candidate(q_ok, sid1, s1, sid2, s2))
-            boxes.append((box, size, q_ok))
-        decisions = decide_frame(candidates, p)
-        for d in decisions:
-            if d.kind == RELIABLE:
-                self.visibility.observe(d.student_id, frame_time)
-                if self.confirm.add(d.student_id, frame_time):
-                    if services.camera_mark_recognized(self.session_id, d.student_id, frame_time, d.score):
-                        log.info("session %s: student %s recognized score=%.3f", self.session_id, d.student_id, d.score)
-            elif d.kind == UNCERTAIN:
-                if d.student_id in self.confirm.confirmed:
-                    continue
-                prev = self.uncertain_sent.get(d.student_id, -1.0)
-                if d.score > prev + 0.01:
-                    self.uncertain_sent[d.student_id] = d.score
-                    services.camera_mark_uncertain(self.session_id, d.student_id, frame_time, d.score)
-            elif d.kind == UNKNOWN:
-                self.unknown += 1
-        # Jonli ko'rish uchun belgilar (tasdiqlash holati yangilangandan keyin)
-        for d, (box, size, q_ok) in zip(decisions, boxes):
-            marks.append(self._mark(d, box, size, q_ok))
+        t = frame_time.timestamp()
+        # 1) Odam soni: andoza kerak emas, faqat ramkalar va boshning yo'nalishi
+        tracks = self.tracker.update([tuple(float(v) for v in row[:4]) for row in faces], t)
+        for tr, row in zip(tracks, faces):
+            tr.frontal = estimate_yaw_deg(row[4:14]) <= self.frontal_max_yaw
+            if tr.student_id is not None and t - tr.verified_at > IDENTITY_TTL_SECONDS:
+                tr.student_id = None
+        # 2) Ism: faqat sinfda yuz rasmi bor o'quvchilar bo'lsa
+        if len(self.gallery):
+            self._recognize(engine, frame, frame_time, t, tracks, faces)
+        self.headcount.add(self.tracker, t, self.confirm.confirmed)
+        # 3) Jonli ko'rish belgilari (faqat xotirada)
         if self.entry is not None:
-            self.entry.marks = marks
+            self.entry.marks = [self._mark(tr, row) for tr, row in zip(tracks, faces)]
+            self.entry.people = len(self.tracker.present(t))
             self.entry.marks_at = time.monotonic()
 
-    def _mark(self, d, box, size, q_ok) -> FaceMark:
+    def _recognize(self, engine, frame, frame_time, t, tracks, faces):
+        p = self.params
+        # Juda kichik yuzlar uchun andoza hisoblanmaydi (CPU tejash) — ular baribir ishonchsiz
+        skip_below = p.min_face_px * 0.6
+        due = [
+            (tr.analyzed_at, i)
+            for i, (tr, row) in enumerate(zip(tracks, faces))
+            if row[14] >= self.det_score and min(row[2], row[3]) >= skip_below
+            and (tr.student_id is None or t - tr.analyzed_at >= REVERIFY_SECONDS)
+        ]
+        due.sort()  # eng uzoq tekshirilmagan yuz birinchi
+        picked, candidates = [], []
+        for _, i in due[:MAX_EMBED_PER_FRAME]:
+            df = engine.analyze(frame, faces[i])
+            q_ok = df.quality.passes(p.min_face_px, p.min_blur_var, p.max_yaw_deg)
+            candidates.append(Candidate(q_ok, *self.gallery.best_two(df.feature)))
+            picked.append((tracks[i], q_ok))
+            tracks[i].analyzed_at = t
+        for d, (tr, q_ok) in zip(decide_frame(candidates, p), picked):
+            name = self.names.get(d.student_id, "") if d.student_id else ""
+            stable = False
+            if q_ok:
+                stable = tr.vote(d.student_id if d.kind == RELIABLE else None) >= MIN_VOTE_SHARE
+            if d.kind == RELIABLE and not stable:
+                d = Decision(UNCERTAIN, d.student_id, d.score)
+            if d.kind == RELIABLE:
+                # Kuzatuvdagi boshqa ism — odam almashgan: yangi moslik ustun
+                self.tracker.identify(tr, d.student_id, t)
+                if self.confirm.add(d.student_id, frame_time):
+                    if services.camera_mark_recognized(self.session_id, d.student_id, frame_time, d.score):
+                        log.info("session %s: student %s recognized score=%.3f",
+                                 self.session_id, d.student_id, d.score)
+                tr.mark = ("reliable", f"{name} {d.score:.2f}", q_ok)
+            elif d.kind == UNCERTAIN:
+                if d.student_id not in self.confirm.confirmed:
+                    prev = self.uncertain_sent.get(d.student_id, -1.0)
+                    if d.score > prev + 0.01:
+                        self.uncertain_sent[d.student_id] = d.score
+                        services.camera_mark_uncertain(self.session_id, d.student_id, frame_time, d.score)
+                tr.mark = ("uncertain", f"? {name} {d.score:.2f}", q_ok)
+            else:
+                self.unknown += 1
+                tr.mark = ("unknown", "notanish", True) if q_ok else ("low_quality", "sifat past", False)
+        # F-14: ko'rinish faqat tasdiqlangan o'quvchiga yoziladi (bir kadrlik xato moslik kirmaydi)
+        for tr in tracks:
+            if tr.student_id in self.confirm.confirmed:
+                self.visibility.observe(tr.student_id, frame_time)
+
+    def _mark(self, tr, row) -> FaceMark:
         """Jonli ko'rish uchun yuz belgisi (faqat xotirada)."""
-        name = self.names.get(d.student_id, "") if d.student_id else ""
-        if d.kind == RELIABLE:
-            kind = "recognized" if d.student_id in self.confirm.confirmed else "reliable"
-            return FaceMark(box, kind, f"{name} {d.score:.2f}", size, q_ok)
-        if d.kind == UNCERTAIN:
-            return FaceMark(box, "uncertain", f"? {name} {d.score:.2f}", size, q_ok)
-        if not q_ok:
-            return FaceMark(box, "low_quality", f"{size}px sifat past", size, q_ok)
-        return FaceMark(box, "unknown", "notanish", size, q_ok)
+        box = tuple(int(v) for v in row[:4])
+        size = int(min(row[2], row[3]))
+        big = size >= self.params.min_face_px
+        if not len(self.gallery):
+            return FaceMark(box, "person", "", size, big)
+        if tr.student_id is not None:
+            kind = "recognized" if tr.student_id in self.confirm.confirmed else "reliable"
+            label = tr.mark[1] if tr.mark and tr.mark[0] == "reliable" else self.names.get(tr.student_id, "")
+            return FaceMark(box, kind, label, size, True)
+        if size < self.params.min_face_px * 0.6:
+            return FaceMark(box, "small", f"{size}px kichik", size, False)
+        if tr.mark is None or tr.mark[0] == "reliable":
+            return FaceMark(box, "person", "", size, big)
+        return FaceMark(box, tr.mark[0], tr.mark[1], size, tr.mark[2])
+
+    def _flush_headcount(self):
+        w = self.headcount.flush()
+        if w is None:
+            return  # kadr yo'q (kamera uzilgan): «0 odam» yozilmaydi
+        HeadcountSample.objects.create(
+            session_id=self.session_id, at=timezone.now(), people=w.people, visible=w.visible,
+            frontal=w.frontal, identified=w.identified,
+        )
+        Session.objects.filter(pk=self.session_id).update(people_now=w.people, frontal_now=w.frontal)
 
     def _flush_intervals(self):
         for iv in self.visibility.pending():

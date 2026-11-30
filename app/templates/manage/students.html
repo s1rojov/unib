@@ -66,9 +66,9 @@
 </div>
 
 <div class="card">
-  <h3>Roʻyxatni fayldan yuklash (Excel → CSV)</h3>
-  <p class="muted small">Har qatorda: <code>Familiya;Ism;Otasining ismi</code> (otasining ismi ixtiyoriy) yoki bitta katakda <code>Familiya Ism</code>.
-  Excel'da «CSV UTF-8» sifatida saqlang. Sinfda allaqachon bor F.I.Sh. qayta qoʻshilmaydi.</p>
+  <h3>Roʻyxatni fayldan yuklash (Excel yoki CSV)</h3>
+  <p class="muted small">Ustunlar: <code>Familiya</code>, <code>Ism</code>, <code>Otasining ismi</code> (oxirgisi ixtiyoriy) yoki bitta katakda <code>Familiya Ism</code>.
+  Excel'ning <code>.xlsx</code> faylini toʻgʻridan-toʻgʻri yuklang (birinchi varaq oʻqiladi); CSV boʻlsa — «CSV UTF-8». Sinfda allaqachon bor F.I.Sh. qayta qoʻshilmaydi.</p>
   <form method="post" action="{% url 'students_import' %}" enctype="multipart/form-data" class="row">{% csrf_token %}
     {{ import_form.school_class }} {{ import_form.file }} <button class="btn">Yuklash</button></form>
 </div>

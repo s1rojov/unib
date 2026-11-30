@@ -30,7 +30,8 @@
       const src = h.get("X-Source") === "session" ? "sessiya tahlili (tanish bilan)" : "tekshiruv (faqat yuz sifati)";
       const parts = [
         `${h.get("X-Width")}×${h.get("X-Height")}`,
-        `yuzlar: <b>${faces}</b>`,
+        ...(h.get("X-People") ? [`sinfda odam: <b>${h.get("X-People")}</b>`] : []),
+        `kadrda yuz: <b>${faces}</b>`,
         `talabga mos: <b>${ok}</b>`,
       ];
       if (h.get("X-Source") === "session") parts.push(`tanilgan: <b>${rec}</b>`);

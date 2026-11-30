@@ -14,7 +14,7 @@
 | Funksional talablar F-01 … F-17 | ✅ Hammasi amalga oshirilgan |
 | Lokal ishga tushirish (SQLite, kompyuter kamerasi) | ✅ Ishlaydi, tekshirilgan |
 | Haqiqiy yuzni tanish (YuNet + SFace) | ✅ Video va kompyuter kamerasida tekshirilgan |
-| Avtomatik testlar | ✅ 40 ta, hammasi o'tadi |
+| Avtomatik testlar | ✅ 53 ta, hammasi o'tadi |
 | Docker Compose (PostgreSQL + HTTPS) | ⚠️ Fayllar tayyor, lekin build qilib **sinalmagan** |
 | Haqiqiy RTSP IP kamera, real sinf | ⏳ Sinalmagan (pilot vazifasi) |
 | Chegaralarni kalibrlash (T, Δ, N, yuz o'lchami) | ⏳ Pilotda |
@@ -114,7 +114,7 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 
 | Sinov | Natija |
 |---|---|
-| Avtomatik testlar (`manage.py test`) | 40/40 o'tdi |
+| Avtomatik testlar (`manage.py test`) | 53/53 o'tdi |
 | Video fayl orqali to'liq zanjir: andoza → worker → davomat | 2 o'quvchi <1 s ichida tanildi (ball 0,91 / 0,93); kelmagan o'quvchi «Tekshirish kerak»da qoldi; yopilgandan keyin yozuvlar o'zgarmadi |
 | Andoza rad etilishi | Kichik yuz, 2 ta yuzli rasm, yuzsiz rasm — to'g'ri xabar bilan rad etildi |
 | Ishlamaydigan RTSP kamera | Holat «Uzilgan», kamera «offline», parol loglarga chiqmadi |
@@ -131,7 +131,7 @@ Buyurtmachi tasdiqlaguncha shunday ishlaydi; hammasi o'zgartiriladi:
 - Tasdiqlangan davomatni **faqat administrator** o'zgartiradi (audit bilan).
 - Tasdiqlashda belgilanmagan kamera natijasi «Keldi», hal qilinmagan «Tekshirish kerak» yozuvlari «Kelmadi» bo'ladi. O'qituvchi bu haqda oldindan ogohlantiriladi.
 - Boshlang'ich chegaralar:
-  - T = 0,363; Δ = 0,05; N = 3 kadr / 10 s; noaniq nomzod ≥ 0,30;
+  - T = 0,50; Δ = 0,05; N = 5 kadr / 10 s (kadrlar orasi ≥ 0,3 s); noaniq nomzod ≥ 0,40; bitta odamning sifatli kadrlarida ≥ 60% bitta o'quvchiga mos kelishi kerak. Eski 0,363 sinovda begona odamni «Keldi» qildi;
   - jonli tahlil: min. yuz 40 px, tiniqlik ≥ 25, burilish ≤ 40°;
   - andoza: min. yuz 80 px, tiniqlik ≥ 60, burilish ≤ 35°, 3–10 ta namuna;
   - sessiya ≤ 120 daqiqa.
@@ -169,6 +169,7 @@ Buyurtmachi tasdiqlaguncha shunday ishlaydi; hammasi o'zgartiriladi:
 | 20.11.2026 | «Yuz rasmlari»: biriktirilgan rasmlar galereyasi (yuzning shifrlangan 160×160 kesimi), yangi qo'shilganlar belgilanadi, o'quvchilar ro'yxatida rasm-avatar. Migratsiya `0003` |
 | 20.11.2026 | Sessiya oynasida o'qituvchi uchun jonli kamera: yuz ramkalari (tanildi / noaniq / notanish / sifat past) va ismlar; faqat o'z faol sessiyasi, pilot rejimida yashirin |
 | 20.11.2026 | Chiroyli tanlash ro'yxatlari (qidiruv, klaviatura). Administrator uchun «Sessiyalar» bo'limi: filtrlar (holat, sinf, o'qituvchi, sana), bir nechtasini tanlab o'chirish, tasdiqlash sahifasi; davom etayotgan sessiya o'chirilmaydi; o'chirish audit jurnaliga yoziladi, eski audit yozuvlari saqlanadi |
+| 30.11.2026 | Sinfdagi odam soni (yuz rasmisiz): yuz kuzatuvchi (`vision/tracker.py`), `HeadcountSample`, jonli oynada va hisobotda odam soni, vaqt grafigi, kamera tomonga qaraganlar ulushi. Hisobot qayta qurildi. Tanish tezlashtirildi va chegaralar xavfsizroq qilindi (migratsiyalar `0004`–`0006`) |
 
 ## 8. Keyingi qadamlar
 

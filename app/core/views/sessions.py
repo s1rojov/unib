@@ -134,6 +134,14 @@ def _record_json(r: AttendanceRecord, hidden: bool):
     return d
 
 
+def _headcount_json(s: Session):
+    """Jonli oyna uchun: davom etayotganda — hozirgi son, yakunlangach — dars bo'yicha odatdagi son."""
+    if s.is_live:
+        return {"people": s.people_now, "frontal": s.frontal_now}
+    h = services.headcount_summary(s)
+    return {"people": h.typical, "frontal": round(h.frontal_ratio * h.typical) if h.frontal_ratio is not None else None}
+
+
 @login_required
 @require_GET
 def session_state(request, pk):
@@ -170,6 +178,7 @@ def session_state(request, pk):
         },
         "deadline": timezone.localtime(s.deadline).strftime("%H:%M"),
         "counts": counts,
+        "headcount": _headcount_json(s),
         "records": [_record_json(r, hidden) for r in recs],
         "server_time": timezone.localtime(now).strftime("%H:%M:%S"),
     })
@@ -258,7 +267,7 @@ def session_report(request, pk):
     recs = s.records.select_related("student", "teacher_marked_by").order_by("student__full_name")
     rows = [(r, rep.coverage.get(r.student_id)) for r in recs]
     return render(request, "sessions/report.html", {
-        "s": s, "rep": rep, "rows": rows,
+        "s": s, "rep": rep, "rows": rows, "h": rep.headcount,
         "events": s.camera_events.all(),
         "audit": AuditLog.objects.filter(session=s).select_related("actor")[:100],
     })
@@ -280,6 +289,19 @@ def session_report_csv(request, pk):
     w.writerow(["Boshlanish", _fmt(s.started_at)])
     w.writerow(["Tugash", _fmt(s.ended_at)])
     w.writerow(["Holat", s.status_label])
+    h = rep.headcount
+    w.writerow(["Davomiyligi, daqiqa", f"{rep.duration_seconds / 60:.1f}"])
+    if h:
+        w.writerow(["Sinfdagi odam (kamera, odatda)" + (" — taxminiy" if h.estimated else ""), h.typical])
+        if not h.estimated:
+            w.writerow(["Sinfdagi odam (eng koʻp / eng kam)", f"{h.peak} / {h.low}"])
+        if h.frontal_ratio is not None:
+            w.writerow(["Kamera tomonga qaragan ulushi, %", f"{h.frontal_ratio * 100:.0f}"])
+    w.writerow(["Roʻyxatda jami", rep.total])
+    w.writerow(["Yuz rasmi bor oʻquvchilar", rep.eligible])
+    w.writerow(["Keldi (yakuniy)", rep.final_present])
+    w.writerow(["Kelmadi (yakuniy)", rep.final_absent])
+    w.writerow(["Tekshirish kerak", rep.needs_review])
     w.writerow(["Kamera aniqlaganlar", rep.camera_detected])
     w.writerow(["Oʻqituvchi tasdiqlagan kelganlar", rep.teacher_present])
     w.writerow(["Kamera aniqlab, oʻqituvchi rad etganlar", rep.camera_rejected])

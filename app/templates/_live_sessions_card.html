@@ -10,7 +10,7 @@
   {% for s in live_sessions %}
     <li style="padding:0"><a class="list-link row" style="flex:1;padding:12px 22px;flex-wrap:nowrap" href="{% url 'session_detail' s.pk %}">
       <span class="l-ic {% if s.status == 'active' %}ok{% elif s.status == 'disconnected' %}bad{% else %}warn{% endif %}"><svg class="ic"><use href="#i-radio"/></svg></span>
-      <span class="l-main"><b>{{ s.school_class }}</b><span>{{ s.room }} · {{ s.started_at|date:"H:i" }} dan</span></span>
+      <span class="l-main"><b>{{ s.school_class }}</b><span>{{ s.room }} · {{ s.started_at|date:"H:i" }} dan{% if s.people_now is not None %} · <b style="display:inline">{{ s.people_now }} kishi</b>{% endif %}</span></span>
       <span class="badge {% if s.status == 'active' %}ok{% elif s.status == 'disconnected' %}bad{% else %}warn{% endif %}">{{ s.status_label }}</span>
     </a></li>
   {% endfor %}

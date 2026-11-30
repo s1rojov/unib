@@ -14,6 +14,7 @@ from core.models import (
     AuditLog,
     Camera,
     FaceTemplate,
+    HeadcountSample,
     Room,
     SchoolClass,
     Session,
@@ -227,6 +228,50 @@ class FlowTests(TestCase):
         services.end_session(s, self.teacher)
         g = services.session_report(Session.objects.get(pk=s.pk)).ground_truth
         self.assertEqual((g["tp"], g["fp"], g["fn"]), (1, 0, 2))
+
+    # --- Sinfdagi odam soni (rasmsiz ham) ---
+    def test_headcount_report_without_photos(self):
+        FaceTemplate.objects.all().delete()
+        s = self.start()
+        t0 = timezone.now()
+        for i, (p, f) in enumerate([(3, 2), (8, 4), (8, 6), (9, 4), (8, 4)]):
+            HeadcountSample.objects.create(session=s, at=t0 + timedelta(seconds=5 * i), people=p, visible=p,
+                                           frontal=f, identified=0)
+        Session.objects.filter(pk=s.pk).update(people_now=8, frontal_now=4)
+        self.client.force_login(self.teacher)
+        data = self.client.get(reverse("session_state", args=[s.pk])).json()
+        self.assertEqual(data["headcount"], {"people": 8, "frontal": 4})
+        services.end_session(s, self.teacher)
+        rep = services.session_report(Session.objects.get(pk=s.pk))
+        h = rep.headcount
+        self.assertEqual((h.typical, h.peak, h.low, h.estimated), (8, 9, 3, False))
+        self.assertAlmostEqual(h.frontal_ratio, 20 / 36)
+        self.assertEqual((rep.eligible, rep.mismatch), (0, 8))
+        html = self.client.get(reverse("session_report", args=[s.pk])).content.decode()
+        self.assertIn("yuz rasmi yoʻq", html)
+        self.assertIn("hc-chart", html)
+        csv_text = self.client.get(reverse("session_report_csv", args=[s.pk])).content.decode("utf-8-sig")
+        self.assertIn("Sinfdagi odam (kamera, odatda);8", csv_text)
+
+    def test_headcount_estimate_for_old_session_and_empty(self):
+        s = self.start()
+        self.assertFalse(services.headcount_summary(s))
+        s.frames_processed, s.faces_detected = 683, 5395
+        h = services.headcount_summary(s)
+        self.assertEqual((h.typical, h.estimated), (8, True))
+
+    def test_headcount_chart_gap_and_downsampling(self):
+        s = self.start()
+        t0 = timezone.now()
+        times = [5 * i for i in range(4)] + [300 + 5 * i for i in range(4)]
+        HeadcountSample.objects.bulk_create([
+            HeadcountSample(session=s, at=t0 + timedelta(seconds=x), people=5, visible=5, frontal=1, identified=0)
+            for x in times])
+        self.assertEqual([p["gap"] for p in services.headcount_summary(s).points].count(True), 1)
+        HeadcountSample.objects.bulk_create([
+            HeadcountSample(session=s, at=t0 + timedelta(seconds=400 + 5 * x), people=5, visible=5, frontal=1,
+                            identified=0) for x in range(1400)])
+        self.assertLessEqual(len(services.headcount_summary(s).points), services.HEADCOUNT_MAX_POINTS)
 
     # --- Veb oqimi ---
     def test_teacher_web_flow(self):

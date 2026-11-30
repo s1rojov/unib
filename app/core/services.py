@@ -460,6 +460,22 @@ def enrollment_status(student: Student, cfg: RecognitionSettings | None = None) 
 # Hisobotlar (F-12, F-14, pilot metrikalari)
 # ---------------------------------------------------------------------------
 @dataclass
+class Headcount:
+    """Sinfdagi odam soni (anonim, yuz rasmisiz ham ishlaydi)."""
+
+    typical: int | None = None  # odatda (mediana)
+    peak: int | None = None
+    low: int | None = None
+    frontal_ratio: float | None = None  # kamera tomonga qaragan ulushi, 0..1
+    points: list[dict] = field(default_factory=list)
+    samples: int = 0
+    estimated: bool = False  # eski sessiya: faqat kadrdagi o'rtacha yuz sonidan taxmin
+
+    def __bool__(self):
+        return self.typical is not None
+
+
+@dataclass
 class SessionReport:
     session: Session
     total: int
@@ -477,6 +493,53 @@ class SessionReport:
     coverage: dict[int, float] = field(default_factory=dict)
     outages: list[dict] = field(default_factory=list)
     ground_truth: dict | None = None
+    headcount: Headcount = field(default_factory=Headcount)
+    eligible: int = 0  # yuz rasmi bor o'quvchilar (kamera ismini aniqlay oladi)
+    duration_seconds: float = 0.0
+
+    @property
+    def mismatch(self) -> int | None:
+        """Kamera ko'rgan odam soni va davomatdagi «Keldi» farqi (musbat: davomatda kam)."""
+        if not self.headcount:
+            return None
+        return self.headcount.typical - self.final_present
+
+
+HEADCOUNT_MAX_POINTS = 120
+HEADCOUNT_GAP_SECONDS = 20  # shundan uzoq o'lchov bo'lmasa (kamera uzilgan) grafik uziladi
+
+
+def headcount_summary(session: Session) -> Headcount:
+    rows = list(session.headcounts.order_by("at").values_list("at", "people", "frontal"))
+    if not rows:
+        if session.frames_processed and session.faces_detected:
+            avg = round(session.faces_detected / session.frames_processed)
+            return Headcount(typical=avg, estimated=True)
+        return Headcount()
+    people = [r[1] for r in rows]
+    total_people = sum(people)
+    # Uzun dars: qo'shni o'lchovlar bitta nuqtaga yig'iladi
+    step = -(-len(rows) // HEADCOUNT_MAX_POINTS)
+    points, prev_at = [], None
+    for i in range(0, len(rows), step):
+        chunk = rows[i:i + step]
+        gap = prev_at is not None and (chunk[0][0] - prev_at).total_seconds() > HEADCOUNT_GAP_SECONDS
+        prev_at = chunk[-1][0]
+        points.append({
+            "t": chunk[0][0].timestamp(),
+            "label": timezone.localtime(chunk[0][0]).strftime("%H:%M:%S"),
+            "p": int(round(float(np.median([c[1] for c in chunk])))),
+            "f": int(round(float(np.median([c[2] for c in chunk])))),
+            "gap": gap,
+        })
+    return Headcount(
+        typical=int(round(float(np.median(people)))),
+        peak=max(people),
+        low=min(people),
+        frontal_ratio=(sum(r[2] for r in rows) / total_people) if total_people else None,
+        points=points,
+        samples=len(rows),
+    )
 
 
 def _percentile(values, p):
@@ -518,6 +581,9 @@ def session_report(session: Session) -> SessionReport:
         analysed_seconds=analysed,
         coverage=coverage,
         outages=_outages(session),
+        headcount=headcount_summary(session),
+        eligible=sum(1 for r in recs if r.camera_eligible),
+        duration_seconds=max(0.0, (end - session.started_at).total_seconds()),
     )
     if any(r.ground_truth for r in recs):
         rep.ground_truth = ground_truth_metrics(recs)

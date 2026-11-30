@@ -11,6 +11,7 @@ from typing import Callable
 
 from django.contrib import messages
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import ProtectedError, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path, reverse
@@ -259,40 +260,31 @@ def manage_index(request):
 @admin_required
 @require_POST
 def students_import(request):
-    import csv
-    import io
+    from ..importer import ImportFileError, read_student_names
 
     form = f.StudentImportForm(request.POST, request.FILES)
     if not form.is_valid():
-        messages.error(request, "Sinf va CSV faylni tanlang")
+        messages.error(request, "Sinf va faylni (.xlsx yoki .csv) tanlang")
         return redirect("students")
     cls = form.cleaned_data["school_class"]
-    text = form.cleaned_data["file"].read().decode("utf-8-sig", errors="replace")
-    sample = text[:2000]
-    delim = ";" if sample.count(";") >= sample.count(",") else ","
-    existing = set(Student.objects.filter(school_class=cls).values_list("full_name", flat=True))
+    back = f"{reverse('students')}?class={cls.pk}"
+    try:
+        names = read_student_names(form.cleaned_data["file"])
+    except ImportFileError as e:
+        messages.error(request, str(e))
+        return redirect(back)
     created = skipped = 0
-    for row in csv.reader(io.StringIO(text), delimiter=delim):
-        cells = [c.strip() for c in row if c.strip()]
-        if not cells:
-            continue
-        if cells[0].lower().startswith(("familiya", "f.i.sh", "fish", "№", "#")):
-            continue  # sarlavha qatori
-        if len(cells) == 1:
-            last, first, middle = Student.split_name(cells[0])
-        else:
-            last, first, middle = cells[0], cells[1], " ".join(cells[2:3])
-        if not (last and first):
-            continue
-        st = Student(last_name=last[:80], first_name=first[:80], middle_name=middle[:80], school_class=cls)
-        full = " ".join(p for p in (st.last_name, st.first_name, st.middle_name) if p)
-        if full in existing:
-            skipped += 1
-            continue
-        st.save()
-        existing.add(st.full_name)
-        created += 1
+    with transaction.atomic():  # yo hammasi, yo hech biri
+        existing = set(Student.objects.filter(school_class=cls).values_list("full_name", flat=True))
+        for last, first, middle in names:
+            full = " ".join(p for p in (last, first, middle) if p)
+            if full in existing:
+                skipped += 1
+                continue
+            Student.objects.create(last_name=last, first_name=first, middle_name=middle, school_class=cls)
+            existing.add(full)
+            created += 1
     services.audit(request.user, "students_import", cls, note=f"created={created} skipped={skipped}")
     messages.success(request, f"{created} ta oʻquvchi qoʻshildi"
                      + (f", {skipped} tasi bu sinfda allaqachon bor edi" if skipped else ""))
-    return redirect(f"{reverse('students')}?class={cls.pk}")
+    return redirect(back)

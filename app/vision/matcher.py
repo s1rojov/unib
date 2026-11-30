@@ -168,9 +168,14 @@ def decide_frame(candidates: list[Candidate], p: MatchParams) -> list[Decision]:
 
 
 class ConfirmationTracker:
-    """4-shart: vaqt oynasida kamida N ta ishonchli kadr."""
+    """4-shart: vaqt oynasida kamida N ta ishonchli kadr.
 
-    def __init__(self, n: int, window_seconds: float):
+    min_gap_seconds: ketma-ket kadrlar deyarli bir xil (8 kadr/s da 0,12 s), shuning uchun
+    mustaqil tasdiq deb faqat orasi shundan katta kadrlar hisoblanadi.
+    """
+
+    def __init__(self, n: int, window_seconds: float, min_gap_seconds: float = 0.0):
+        self.min_gap = timedelta(seconds=min_gap_seconds)
         self.n = max(1, int(n))
         self.window = timedelta(seconds=window_seconds)
         self._hits: dict[int, deque[datetime]] = {}
@@ -181,6 +186,8 @@ class ConfirmationTracker:
         if student_id in self.confirmed:
             return False
         q = self._hits.setdefault(student_id, deque())
+        if q and t - q[-1] < self.min_gap:
+            return False
         q.append(t)
         while q and t - q[0] > self.window:
             q.popleft()

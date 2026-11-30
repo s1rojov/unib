@@ -48,7 +48,7 @@ def run(args, **kw):
 def ensure_venv():
     if VENV_PY.exists():
         try:
-            run([str(VENV_PY), "-c", "import django, cv2, cryptography, whitenoise"],
+            run([str(VENV_PY), "-c", "import django, cv2, cryptography, whitenoise, openpyxl"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return
         except subprocess.CalledProcessError:

@@ -4,6 +4,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -280,19 +281,35 @@ class FaceTemplate(models.Model):
 class RecognitionSettings(models.Model):
     # Moslikni tasdiqlash qoidasi (TZ 4-bo'lim)
     sim_threshold = models.FloatField(
-        "T — kosinus oʻxshashlik chegarasi", default=0.363, help_text="SFace boshlangʻich qiymati 0,363"
+        "T — kosinus oʻxshashlik chegarasi", default=0.50,
+        help_text="SFace namunasidagi 0,363 begonalarni adashtirdi; past boʻlsa xato «Keldi» koʻpayadi"
     )
     margin_delta = models.FloatField("Δ — eng yaqin ikki nomzod farqi", default=0.05)
-    confirm_frames = models.PositiveIntegerField("N — tasdiqlovchi kadrlar soni", default=3)
+    confirm_frames = models.PositiveIntegerField("N — tasdiqlovchi kadrlar soni", default=5)
     confirm_window_seconds = models.PositiveIntegerField("Tasdiq vaqt oynasi (s)", default=10)
     uncertain_threshold = models.FloatField(
-        "Noaniq nomzod chegarasi", default=0.30, help_text="Bundan yuqori, lekin qoidadan oʻtmagan moslik «Noaniq»"
+        "Noaniq nomzod chegarasi", default=0.40, help_text="Bundan yuqori, lekin qoidadan oʻtmagan moslik «Noaniq»"
     )
     # Kadrdagi yuz sifati
     det_score_threshold = models.FloatField("YuNet ishonch chegarasi", default=0.8)
     min_face_px = models.PositiveIntegerField("Minimal yuz oʻlchami (px)", default=40)
     min_blur_var = models.FloatField("Minimal tiniqlik (Laplas dispersiyasi)", default=25.0)
     max_yaw_deg = models.FloatField("Maksimal bosh burilishi (°, taxminiy)", default=40.0)
+    # Sinfdagi odam soni (rasmsiz ham ishlaydi)
+    headcount_score_threshold = models.FloatField(
+        "Sanash uchun YuNet ishonch chegarasi", default=0.7,
+        validators=[MinValueValidator(0.3), MaxValueValidator(0.99)],
+        help_text="Past boʻlsa orqa qatorlar yaxshiroq sanaladi, lekin soxta yuzlar koʻpayadi",
+    )
+    headcount_hold_seconds = models.PositiveIntegerField(
+        "Koʻrinmay qolgan odamni eslab turish (s)", default=20,
+        validators=[MinValueValidator(1), MaxValueValidator(300)],
+        help_text="Boshini egsa yoki oʻgirilsa, shuncha vaqt joyida deb hisoblanadi",
+    )
+    frontal_max_yaw_deg = models.FloatField(
+        "Kamera tomonga qaragan: maksimal burilish (°, taxminiy)", default=30.0,
+        validators=[MinValueValidator(5), MaxValueValidator(80)],
+    )
     # Andoza yaratish (F-02)
     enroll_min_samples = models.PositiveIntegerField("Andoza: minimal namunalar soni", default=3)
     enroll_max_samples = models.PositiveIntegerField("Andoza: maksimal namunalar soni", default=10)
@@ -372,6 +389,9 @@ class Session(models.Model):
     avg_fps = models.FloatField(default=0)
     avg_process_ms = models.FloatField(default=0)
     reconnect_attempts = models.PositiveIntegerField(default=0)
+    # Sinfdagi odam soni — jonli oyna uchun oxirgi qiymat (tarix: HeadcountSample)
+    people_now = models.PositiveIntegerField("hozir sinfda (odam)", null=True, blank=True)
+    frontal_now = models.PositiveIntegerField("hozir kamera tomonga qaragan", null=True, blank=True)
 
     class Meta:
         verbose_name = "sessiya"
@@ -506,6 +526,26 @@ class VisibilityInterval(models.Model):
     @property
     def seconds(self):
         return max(0.0, (self.ended_at - self.started_at).total_seconds())
+
+
+class HeadcountSample(models.Model):
+    """Sinfdagi odam soni vaqt boʻyicha (bir necha soniyada bitta qator).
+
+    Anonim: kim ekani yozilmaydi, faqat sonlar. Yuz rasmi (andoza) talab qilinmaydi.
+    """
+
+    session = models.ForeignKey(Session, on_delete=models.CASCADE, related_name="headcounts")
+    at = models.DateTimeField()
+    people = models.PositiveSmallIntegerField("odamlar")
+    visible = models.PositiveSmallIntegerField("yuzi koʻringan")
+    frontal = models.PositiveSmallIntegerField("kamera tomonga qaragan")
+    identified = models.PositiveSmallIntegerField("ismi aniqlangan")
+
+    class Meta:
+        verbose_name = "odam soni oʻlchovi"
+        verbose_name_plural = "odam soni oʻlchovlari"
+        ordering = ["at"]
+        indexes = [models.Index(fields=["session", "at"])]
 
 
 class CameraEvent(models.Model):

@@ -34,6 +34,8 @@
   --violet-bg: #f1edff;
   --teal: #0e7490;
   --teal-bg: #e3f4f7;
+  --chart-1: #3355ff;
+  --chart-2: #d97706;
   --info-bg: #eef1ff;
   --neutral-bg: #f1f3f8;
   --track: #eef0f5;
@@ -88,6 +90,8 @@
     --violet-bg: #221c40;
     --teal: #5ed3e6;
     --teal-bg: #0f2a30;
+    --chart-1: #6a84f5;
+    --chart-2: #c98500;
     --info-bg: #1a2347;
     --neutral-bg: #1b2235;
     --track: #232b42;
@@ -742,3 +746,22 @@ tbody tr.is-selected { background: color-mix(in srgb, var(--bad) 7%, transparent
 tbody tr.is-selected:hover { background: color-mix(in srgb, var(--bad) 10%, transparent); }
 tbody tr.is-live td:first-child input { opacity: .35; }
 .page-head form { margin: 0; }
+
+/* ===== Hisobot ===== */
+.report-grid { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); margin-bottom: 24px; }
+.report-grid > .card { margin-bottom: 0; }
+@media (max-width: 1000px) { .report-grid { grid-template-columns: minmax(0, 1fr); } }
+.hero-num { font-size: 56px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
+.hero-num small { font-size: 18px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin: 16px 0 0; font-size: 14px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.hc-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--text); margin-bottom: 8px; }
+.hc-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
+.hc-chart { position: relative; }
+.hc-chart svg { display: block; width: 100%; height: 240px; overflow: visible; }
+.hc-chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.hc-tip {
+  position: absolute; top: 0; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
+  border-radius: 10px; padding: 8px 10px; font-size: 13px; box-shadow: var(--shadow-lg); white-space: nowrap;
+}

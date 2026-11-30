@@ -152,7 +152,7 @@ Qo'shimcha imkoniyatlar:
 | Jonli ko'rishda «worker ishlamayapti» | Dasturni qayta ishga tushiring (`ishga_tushirish.bat`). Eski nusxa ochiq qolgan bo'lsa, avval uni `Ctrl+C` bilan yoping. |
 | Brauzerda andoza uchun kamera ochilmayapti | Shu kamerada jonli ko'rish yoki sessiya ochiq — ularni to'xtating (kamera bir vaqtda bitta dasturda ishlaydi). |
 | Andoza: «bosh burilgan», «xira», «yuz kichik» | Yorug' joyda, kameraga yaqinroq turib, to'g'riroq qarab qayta suratga oling. |
-| Meni tanimayapti yoki «Noaniq» chiqyapti | Yana 1–2 ta andoza qo'shing (boshqa burchak va yorug'likda). Kerak bo'lsa «Tanish parametrlari»da T ni biroz pasaytiring (masalan, 0,33). |
+| Meni tanimayapti yoki «Noaniq» chiqyapti | Yana 1–2 ta andoza qo'shing (boshqa burchak va yorug'likda). Kerak bo'lsa «Tanish parametrlari»da T ni biroz pasaytiring (masalan, 0,45). |
 | `database is locked` | Bitta `runserver` va bitta `run_worker` ishlayotganini tekshiring (ortiqcha nusxalarni yoping). |
 | 8000-port band | `runserver 127.0.0.1:8001` va brauzerda shu portni oching. |
 | Hammasini noldan boshlash | Ikkala jarayonni to'xtating → `del app\dev.sqlite3*` → 2-qadamni qaytadan bajaring. `app\.env` ni o'chirmang. |
@@ -166,4 +166,4 @@ cd D:\Projects\unib\app
 ..\.venv\Scripts\python.exe manage.py test
 ```
 
-Kutilgan natija: `Ran 28 tests ... OK`. Ruxsatlarni tekshiruvchi testlar logga `Forbidden` yozadi — bu normal.
+Kutilgan natija: `Ran 53 tests ... OK`. Ruxsatlarni tekshiruvchi testlar logga `Forbidden` yozadi — bu normal.

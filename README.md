@@ -82,10 +82,10 @@ Barcha chegaralar «Boshqaruv → Tanish parametrlari» da sozlanadi (pilotda ka
 | Shart | Parametr | Boshlang'ich qiymat |
 |---|---|---|
 | Yuz sifati | min. yuz o'lchami / tiniqlik (Laplas dispersiyasi) / bosh burilishi | 40 px / 25 / 40° |
-| Kosinus o'xshashlik ≥ T | `sim_threshold` | 0,363 (SFace) |
+| Kosinus o'xshashlik ≥ T | `sim_threshold` | 0,50 (SFace namunasidagi 0,363 xavfli past) |
 | Eng yaqin ikki o'quvchi farqi ≥ Δ | `margin_delta` | 0,05 |
-| Vaqt oynasida ≥ N kadr | `confirm_frames`, `confirm_window_seconds` | 3 kadr / 10 s |
-| Noaniq nomzod | `uncertain_threshold` | 0,30 |
+| Vaqt oynasida ≥ N kadr | `confirm_frames`, `confirm_window_seconds` | 5 kadr / 10 s |
+| Noaniq nomzod | `uncertain_threshold` | 0,40 |
 
 Shartlardan biri bajarilmasa — noaniq moslik, davomat soniga qo'shilmaydi. Bir kadrda ikki yuz bitta o'quvchiga moslansa, faqat eng yuqori balli hisobga olinadi.
 Faqat tanlangan sinfning yuz rasmi bor faol o'quvchilari andozalari bilan solishtiriladi; andozalar har 10 s da qayta yuklanadi (rasm o'chirilsa darhol chiqadi).

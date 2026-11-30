@@ -72,6 +72,10 @@
     document.getElementById("c-review").textContent = c.review_unrecognized + c.review_uncertain;
     document.getElementById("c-absent").textContent = c.absent;
     document.getElementById("c-total").textContent = c.total;
+    const hc = data.headcount || {};
+    document.getElementById("c-people").textContent = hc.people ?? "–";
+    document.getElementById("c-frontal").textContent =
+      hc.frontal != null && hc.people ? hc.frontal + " (" + Math.round(100 * hc.frontal / hc.people) + "%)" : "–";
 
     const camBanner = document.getElementById("banner-camera");
     if (data.is_live && data.status === "disconnected") {
@@ -88,8 +92,8 @@
 
     const w = data.worker;
     document.getElementById("worker-info").textContent = data.is_live
-      ? `Tahlil: ${w.fps.toFixed(1)} kadr/s · kadr uchun ${Math.round(w.process_ms)} ms · ishlangan kadrlar ${w.frames} · notanish yuzlar ${w.unknown_faces} · yangilangan ${data.server_time}`
-      : `Ishlangan kadrlar: ${w.frames} · notanish yuzlar: ${w.unknown_faces}`;
+      ? `Tahlil: ${w.fps.toFixed(1)} kadr/s · kadr uchun ${Math.round(w.process_ms)} ms · ishlangan kadrlar ${w.frames} · yangilangan ${data.server_time}`
+      : `Ishlangan kadrlar: ${w.frames}`;
 
     const frag = document.createDocumentFragment();
     const newlyShown = [];
@@ -122,8 +126,12 @@
       cf.dataset.bound = "1";
       cf.addEventListener("submit", (e) => {
         const n = (last.counts.review_unrecognized + last.counts.review_uncertain);
-        const msg = n ? `${n} ta yozuv hali «Tekshirish kerak» holatida va «Kelmadi» deb belgilanadi. Tasdiqlaysizmi?`
-                      : "Davomatni tasdiqlaysizmi?";
+        const people = last.headcount && last.headcount.people;
+        let msg = n ? `${n} ta yozuv hali «Tekshirish kerak» holatida va «Kelmadi» deb belgilanadi. Tasdiqlaysizmi?`
+                    : "Davomatni tasdiqlaysizmi?";
+        if (people && people > last.counts.present) {
+          msg = `DIQQAT: kamera sinfda ${people} kishi koʻrgan, davomatda esa «Keldi» — ${last.counts.present} ta.\n\n` + msg;
+        }
         if (!confirm(msg)) e.preventDefault();
       });
     }

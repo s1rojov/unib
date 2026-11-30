@@ -38,6 +38,7 @@ COLORS = {
     "low_quality": (150, 150, 150),
     "small": (150, 150, 150),
     "ok": (90, 200, 90),
+    "person": (245, 132, 106),
 }
 
 
@@ -60,6 +61,8 @@ def draw_marks(frame: np.ndarray, marks: list[FaceMark]) -> np.ndarray:
         color = COLORS.get(m.kind, (200, 200, 200))
         cv2.rectangle(img, (x, y), (x + bw, y + bh), color, 2)
         label = ascii_label(m.label)
+        if not label:
+            continue
         (tw, th), base = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
         ty = y - 6 if y - th - 10 > 0 else y + bh + th + 6
         cv2.rectangle(img, (x, ty - th - 4), (x + tw + 6, ty + base), color, -1)
@@ -138,6 +141,7 @@ def render_snapshot(hub: CameraHub, camera_id: int):
         "X-Faces": str(len(marks)),
         "X-Faces-Ok": str(sum(1 for m in marks if m.quality_ok)),
         "X-Recognized": str(sum(1 for m in marks if m.kind in ("recognized", "reliable"))),
+        "X-People": str(entry.people) if fresh and entry.people is not None else "",
         "X-Min-Size": str(sizes[0]) if sizes else "",
         "X-Median-Size": str(int(np.median(sizes))) if sizes else "",
         "X-Width": str(w),

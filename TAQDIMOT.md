@@ -42,7 +42,7 @@ Sinfdagi kamera dars davomida o'quvchilarning yuzini taniydi va davomatni o'zi t
 | Funksional talablar F-01 … F-17 | ✅ Bajarilgan | F-10, F-16 (rozilik) buyurtmachi qarori bilan olib tashlangan |
 | Lokal ishga tushirish (Windows, SQLite, kompyuter kamerasi) | ✅ Ishlaydi | `ishga_tushirish.bat` — bitta buyruq |
 | Yuzni tanish (YuNet + SFace) | ✅ Ishlaydi | Video va noutbuk kamerasida sinalgan, ~7,5 kadr/s |
-| Avtomatik testlar | ✅ **40/40 o'tadi** | 24.11.2026 da qayta tekshirildi |
+| Avtomatik testlar | ✅ **53/53 o'tadi** | 24.11.2026 da qayta tekshirildi |
 | Shifrlash, audit, hisobot, CSV | ✅ Bajarilgan | |
 | Docker Compose (PostgreSQL + HTTPS) | ⚠️ Fayllar tayyor, **sinalmagan** | Birinchi navbatdagi texnik vazifa |
 | Haqiqiy RTSP IP kamera, real sinf | ⏳ Sinalmagan | Pilot vazifasi |
@@ -262,11 +262,11 @@ Kamera o'quvchini **«Keldi»** deb hisoblashi uchun **barcha** shartlar bajaril
 | Shart | Parametr | Standart |
 |---|---|---|
 | Yuz sifati yaxshi | min. o'lcham / tiniqlik / bosh burilishi | 40 px / 25 / 40° |
-| O'xshashlik yetarli | `T` — kosinus o'xshashlik chegarasi | 0,363 |
+| O'xshashlik yetarli | `T` — kosinus o'xshashlik chegarasi | 0,50 |
 | Ikkinchi nomzoddan aniq ustun | `Δ` — eng yaqin ikki o'quvchi farqi | 0,05 |
-| Bir necha kadrda takrorlangan | `N` kadr / vaqt oynasi | 3 kadr / 10 s |
+| Bir necha kadrda takrorlangan | `N` kadr / vaqt oynasi | 5 kadr / 10 s |
 
-- Shartlardan biri bajarilmasa, lekin o'xshashlik ≥ 0,30 bo'lsa — **«Noaniq»** (davomatga qo'shilmaydi).
+- Shartlardan biri bajarilmasa, lekin o'xshashlik ≥ 0,40 bo'lsa — **«Noaniq»** (davomatga qo'shilmaydi).
 - Bir kadrda ikki yuz bitta o'quvchiga mos kelsa — faqat eng yuqori ballisi hisobga olinadi.
 - Faqat **tanlangan sinf** o'quvchilari bilan solishtiriladi; andozalar har 10 s da qayta yuklanadi (rasm o'chirilsa o'quvchi ≤ 10 s ichida tanishdan chiqadi).
 
@@ -274,8 +274,8 @@ Kamera o'quvchini **«Keldi»** deb hisoblashi uchun **barcha** shartlar bajaril
 
 | Muammo | Nima qilish |
 |---|---|
-| Ko'p o'quvchi «Noaniq» yoki tanilmayapti | Avval 1–2 ta qo'shimcha rasm (boshqa burchak/yorug'lik). Keyin `T` ni biroz pasaytiring (0,33) |
-| Kamera boshqa o'quvchini «Keldi» qilyapti (FP) | `T` ni oshiring, `Δ` ni oshiring, `N` ni 4–5 ga ko'taring |
+| Ko'p o'quvchi «Noaniq» yoki tanilmayapti | Avval 1–2 ta qo'shimcha rasm (boshqa burchak/yorug'lik). Keyin `T` ni biroz pasaytiring (0,45) |
+| Kamera boshqa o'quvchini «Keldi» qilyapti (FP) | `T` ni oshiring, `Δ` ni oshiring, `N` ni 7–8 ga ko'taring |
 | Orqa qatorlar «sifat past» | Kamera joyini/zoomni o'zgartiring; zarurat bo'lsa min. yuz o'lchamini pasaytiring |
 
 > Qiymatlarni **pilot ma'lumotiga** (Pilot metrikalari sahifasidagi FP/FN) qarab o'zgartiring, taxmin bilan emas.
@@ -317,7 +317,7 @@ Kamera o'quvchini **«Keldi»** deb hisoblashi uchun **barcha** shartlar bajaril
 ### Asosiy buyruqlar (PowerShell, `D:\Projects\unib\app` ichida)
 
 ```powershell
-..\.venv\Scripts\python.exe manage.py test            # 40 ta test
+..\.venv\Scripts\python.exe manage.py test            # 53 ta test
 ..\.venv\Scripts\python.exe manage.py runserver       # veb (1-terminal)
 ..\.venv\Scripts\python.exe manage.py run_worker      # worker (2-terminal)
 ..\.venv\Scripts\python.exe manage.py migrate
@@ -368,7 +368,7 @@ Konteynerlar: `db` (PostgreSQL), `web` (Gunicorn), `worker`, `proxy` (Caddy, LAN
 | O'qituvchi sessiya ocha olmayapti / sinf ro'yxatda yo'q | Biriktiruvlar → o'qituvchi + sinf + xona qo'shing |
 | «Bu kamerada boshqa faol sessiya bor» | Avvalgi sessiyani yakunlang (Faol sessiyalar) |
 | Kompyuterda bir nechta kamera | Kamera sozlamasida manzilni `1` yoki `2` qiling |
-| Meni tanimayapti / «Noaniq» | Qo'shimcha rasm qo'shing; kerak bo'lsa `T` ni 0,33 ga tushiring |
+| Meni tanimayapti / «Noaniq» | Qo'shimcha rasm qo'shing; kerak bo'lsa `T` ni 0,45 ga tushiring |
 | `database is locked` | Faqat bitta `runserver` va bitta `run_worker` ishlayotganini tekshiring |
 | 8000-port band | `set PORT=8001` keyin `ishga_tushirish.bat` |
 | Kod yangilandi, lekin o'zgarish ko'rinmayapti | `Ctrl+C` → qayta ishga tushiring (launcher avtomatik qayta yuklamaydi) |

@@ -117,7 +117,8 @@ class StudentForm(forms.ModelForm):
 class StudentImportForm(forms.Form):
     school_class = forms.ModelChoiceField(queryset=SchoolClass.objects.all(), label="Sinf")
     file = forms.FileField(
-        label="CSV fayl",
+        label="Excel yoki CSV fayl",
+        widget=forms.ClearableFileInput(attrs={"accept": ".xlsx,.csv"}),
         help_text="Har qatorda: Familiya;Ism;Otasining ismi (oxirgisi ixtiyoriy) yoki bitta katakda «Familiya Ism»",
     )
 
@@ -209,6 +210,7 @@ class RecognitionSettingsForm(forms.ModelForm):
         ("Moslikni tasdiqlash qoidasi",
          ("sim_threshold", "margin_delta", "confirm_frames", "confirm_window_seconds", "uncertain_threshold")),
         ("Kadrdagi yuz sifati", ("det_score_threshold", "min_face_px", "min_blur_var", "max_yaw_deg")),
+        ("Sinfdagi odam soni", ("headcount_score_threshold", "headcount_hold_seconds", "frontal_max_yaw_deg")),
         ("Andoza yaratish", ("enroll_min_samples", "enroll_max_samples", "enroll_min_face_px",
                              "enroll_min_blur_var", "enroll_max_yaw_deg")),
         ("Ishlash", ("max_fps", "detect_max_width", "visibility_gap_seconds", "session_max_minutes",

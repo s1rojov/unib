@@ -7,7 +7,8 @@
   <div>
     <p class="crumbs"><a href="{% url 'session_list' %}">Sessiyalar</a> / <a href="{% url 'session_detail' s.pk %}">#{{ s.pk }}</a> / hisobot</p>
     <h1>Sessiya hisoboti — {{ s.school_class }}</h1>
-    <p class="muted">{{ s.room }} · {{ s.teacher.display_name }} · {{ s.started_at|date:"d.m.Y H:i" }}–{{ s.ended_at|date:"H:i"|default:"…" }}
+    <p class="muted">{{ s.room }} · {{ s.teacher.display_name }} · {{ s.started_at|date:"d.m.Y" }}, {{ s.started_at|date:"H:i" }}–{{ s.ended_at|date:"H:i"|default:"…" }}
+      (davomiyligi {{ rep.duration_seconds|seconds }})
       · <span class="badge {% if s.status == 'confirmed' %}ok{% else %}warn{% endif %}">{{ s.status_label }}</span></p>
   </div>
   <div class="row">
@@ -21,24 +22,72 @@
   </div>
 </div>
 
-<h2>Davomat (F-12)</h2>
-<div class="stats">
-  <div class="stat ok"><div class="v">{{ rep.camera_detected }}</div><div class="l">Kamera aniqlaganlar</div></div>
-  <div class="stat"><div class="v">{{ rep.teacher_present }}</div><div class="l">Oʻqituvchi tasdiqlagan kelganlar</div></div>
-  <div class="stat bad"><div class="v">{{ rep.camera_rejected }}</div><div class="l">Kamera aniqlab, oʻqituvchi rad etganlar</div></div>
-  <div class="stat warn"><div class="v">{{ rep.camera_missed_present }}</div><div class="l">Kamera topmagan kelganlar</div></div>
-  <div class="stat"><div class="v">{{ rep.total }}</div><div class="l">Sinfda jami</div></div>
-</div>
-{% if s.status != 'confirmed' %}<div class="banner warn">Sessiya hali tasdiqlanmagan: «Oʻqituvchi tasdiqlagan» soni faqat qoʻlda belgilanganlarni oʻz ichiga oladi.</div>{% endif %}
+{% if rep.eligible == 0 %}
+<div class="banner warn">Bu sinfda birorta oʻquvchining yuz rasmi yoʻq, shuning uchun kamera faqat <b>odam sonini</b> sanadi — kim kelganini ism bilan ayta olmaydi.
+{% if user.is_admin %}<a href="{% url 'photos' %}?class={{ s.school_class_id }}">Yuz rasmlarini biriktirish</a>{% else %}Administrator yuz rasmlarini biriktirgach, davomat ism bilan shakllanadi.{% endif %}</div>
+{% elif rep.eligible < rep.total %}
+<div class="banner warn">{{ rep.total }} oʻquvchidan faqat {{ rep.eligible }} tasida yuz rasmi bor. Qolganlarini kamera ism bilan taniy olmaydi — ular qoʻlda belgilanadi.
+{% if user.is_admin %}<a href="{% url 'photos' %}?class={{ s.school_class_id }}">Yuz rasmlarini biriktirish</a>{% endif %}</div>
+{% endif %}
 
-<h2>Texnik koʻrsatkichlar</h2>
-<div class="stats">
-  <div class="stat"><div class="v">{{ rep.latency_p95|seconds }}</div><div class="l">Kechikish, 95-persentil ({{ rep.latency_count }} ta oʻlchov)</div></div>
-  <div class="stat"><div class="v">{{ rep.analysed_seconds|seconds }}</div><div class="l">Tahlil qilingan vaqt</div></div>
-  <div class="stat"><div class="v">{{ s.frames_processed }}</div><div class="l">Ishlangan kadrlar</div></div>
-  <div class="stat"><div class="v">{{ s.unknown_faces }}</div><div class="l">Notanish yuzlar (kadr×yuz)</div></div>
-  <div class="stat"><div class="v">{{ rep.outages|length }}</div><div class="l">Oqim uzilishlari</div></div>
+<div class="report-grid">
+  <div class="card">
+    <h2 style="margin-top:0">Sinfda nechta odam boʻlgan</h2>
+    {% if h %}
+    <div class="hero-num">{% if h.estimated %}≈ {% endif %}{{ h.typical }} <small>kishi</small></div>
+    {% if h.estimated %}
+    <p class="muted small">Taxminiy: bu sessiya odam sanash qoʻshilishidan oldin oʻtkazilgan, son kadrdagi oʻrtacha yuz sonidan olindi.</p>
+    {% endif %}
+    <dl class="kv">
+      {% if not h.estimated %}
+      <dt>Eng koʻp</dt><dd>{{ h.peak }}</dd>
+      <dt>Eng kam</dt><dd>{{ h.low }}</dd>
+      <dt>Kamera tomonga qaragan (oʻrtacha)</dt><dd>{{ h.frontal_ratio|pct }}</dd>
+      {% endif %}
+      <dt>Roʻyxatdagi oʻquvchilar</dt><dd>{{ rep.total }}</dd>
+      <dt>Ismi aniqlangan (kamera)</dt><dd>{{ rep.camera_detected }}</dd>
+    </dl>
+    {% else %}
+    <p class="muted">Kameradan kadr olinmagan — odam soni nomaʼlum.</p>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">Dars davomida</h2>
+    {% if h.points|length > 1 %}
+    <div class="hc-legend"><span><i style="background:var(--chart-1)"></i>Sinfdagi odam</span><span><i style="background:var(--chart-2)"></i>Kamera tomonga qaragan</span></div>
+    <div class="hc-chart" id="hc-chart"></div>
+    {{ h.points|json_script:"hc-data" }}
+    <details><summary class="small">Jadval koʻrinishida</summary>
+      <div class="table-wrap" style="max-height:260px;overflow-y:auto"><table><thead><tr><th>Vaqt</th><th>Odam</th><th>Qaragan</th></tr></thead><tbody>
+      {% for p in h.points %}<tr><td class="num">{{ p.label }}</td><td class="num">{{ p.p }}</td><td class="num">{{ p.f }}</td></tr>{% endfor %}</tbody></table></div></details>
+    {% else %}
+    <p class="muted">Grafik uchun oʻlchov yetarli emas.</p>
+    {% endif %}
+    <p class="muted small" style="margin-bottom:0">Kameraga koʻringan barcha odamlar sanaladi (oʻqituvchi ham kirishi mumkin). «Qaragan» — boshning taxminiy yoʻnalishi;
+    u diqqat bahosi emas, kamera doska yonida turgandagina «doskaga qaragan» maʼnosini beradi.</p>
+  </div>
 </div>
+
+<h2>Davomat</h2>
+<div class="stats">
+  <div class="stat ok"><div class="v">{{ rep.final_present }} <small>/ {{ rep.total }}</small></div><div class="l">Keldi</div></div>
+  <div class="stat bad"><div class="v">{{ rep.final_absent }}</div><div class="l">Kelmadi</div></div>
+  <div class="stat warn"><div class="v">{{ rep.needs_review }}</div><div class="l">Tekshirish kerak</div></div>
+  <div class="stat"><div class="v">{{ rep.eligible }} <small>/ {{ rep.total }}</small></div><div class="l">Yuz rasmi bor</div></div>
+</div>
+{% if not s.is_live and rep.mismatch and not h.estimated %}
+<div class="banner warn">Kamera sinfda odatda <b>{{ h.typical }}</b> kishi koʻrgan, davomatda «Keldi» — <b>{{ rep.final_present }}</b>.
+{% if rep.mismatch > 0 %}Belgilanmagan oʻquvchi, oʻqituvchi yoki begona odam boʻlishi mumkin.{% else %}Baʼzi oʻquvchilar kameraga koʻrinmagan boʻlishi mumkin.{% endif %}</div>
+{% endif %}
+{% if s.status != 'confirmed' %}<div class="banner warn">Sessiya hali tasdiqlanmagan — davomat yakuniy emas. <a href="{% url 'session_detail' s.pk %}">Davomat oynasida tasdiqlash</a></div>{% endif %}
+
+<div class="card flush"><div class="card-head"><h2>Kamera va oʻqituvchi solishtiruvi</h2><span class="muted">F-12</span></div>
+<div class="table-wrap"><table><tbody>
+  <tr><td>Kamera aniqlaganlar</td><td class="num">{{ rep.camera_detected }}</td></tr>
+  <tr><td>Oʻqituvchi tasdiqlagan kelganlar</td><td class="num">{{ rep.teacher_present }}</td></tr>
+  <tr><td>Kamera aniqlab, oʻqituvchi rad etganlar</td><td class="num">{{ rep.camera_rejected }}</td></tr>
+  <tr><td>Kamera topmagan kelganlar</td><td class="num">{{ rep.camera_missed_present }}</td></tr>
+</tbody></table></div></div>
 
 {% if rep.ground_truth %}
 <h2>Pilot: mustaqil yoʻqlama bilan solishtirish</h2>
@@ -77,6 +126,14 @@
 </div>
 </div>
 
+<details style="margin-top:1rem"><summary>Texnik maʼlumotlar</summary>
+<div class="stats">
+  <div class="stat"><div class="v">{{ rep.latency_p95|seconds }}</div><div class="l">Kechikish, 95-persentil ({{ rep.latency_count }} ta oʻlchov)</div></div>
+  <div class="stat"><div class="v">{{ rep.analysed_seconds|seconds }}</div><div class="l">Tahlil qilingan vaqt</div></div>
+  <div class="stat"><div class="v">{{ s.frames_processed }}</div><div class="l">Ishlangan kadrlar</div></div>
+  <div class="stat"><div class="v">{{ s.avg_fps|floatformat:1 }}</div><div class="l">Tahlil tezligi, kadr/s</div></div>
+  <div class="stat"><div class="v">{{ rep.outages|length }}</div><div class="l">Oqim uzilishlari</div></div>
+</div>
 <div class="grid" style="margin-top:1rem">
   <div class="card">
     <h3 style="margin-top:0">Kamera hodisalari</h3>
@@ -91,4 +148,6 @@
     {% empty %}<p class="muted small">Yozuv yoʻq</p>{% endfor %}
   </div>
 </div>
+</details>
 {% endblock %}
+{% block scripts %}{% if h.points|length > 1 %}<script src="{% asset 'js/headcount.js' %}"></script>{% endif %}{% endblock %}

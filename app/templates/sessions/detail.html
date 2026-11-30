@@ -41,11 +41,13 @@ Tasdiqlashda belgilanmagan kamera natijalari «Keldi», hal qilinmagan yozuvlar 
 {% endif %}
 
 <div class="stats">
-  <div class="stat ok"><span class="ic-wrap"><svg class="ic"><use href="#i-face"/></svg></span><div class="v" id="c-camera">–</div><div class="l">Kamera aniqladi (jonli hisob)</div></div>
+  <div class="stat violet"><span class="ic-wrap"><svg class="ic"><use href="#i-users"/></svg></span><div class="v" id="c-people">–</div><div class="l">{% if s.is_live %}Hozir sinfda (odam){% else %}Sinfda boʻlgan (odam){% endif %}</div><div class="s">Kamera sanagan, rasmsiz ham</div></div>
+  <div class="stat teal"><span class="ic-wrap"><svg class="ic"><use href="#i-radio"/></svg></span><div class="v" id="c-frontal">–</div><div class="l">Kamera tomonga qaragan</div><div class="s">Bosh yoʻnalishi, taxminiy</div></div>
+  <div class="stat ok"><span class="ic-wrap"><svg class="ic"><use href="#i-face"/></svg></span><div class="v" id="c-camera">–</div><div class="l">Ismi aniqlandi (kamera)</div></div>
   <div class="stat"><span class="ic-wrap"><svg class="ic"><use href="#i-check"/></svg></span><div class="v" id="c-present">–</div><div class="l">Keldi (yakuniy)</div></div>
   <div class="stat warn"><span class="ic-wrap"><svg class="ic"><use href="#i-alert"/></svg></span><div class="v" id="c-review">–</div><div class="l">Tekshirish kerak</div></div>
   <div class="stat bad"><div class="v" id="c-absent">–</div><div class="l">Kelmadi</div></div>
-  <div class="stat"><span class="ic-wrap"><svg class="ic"><use href="#i-students"/></svg></span><div class="v" id="c-total">–</div><div class="l">Sinfda jami</div></div>
+  <div class="stat"><span class="ic-wrap"><svg class="ic"><use href="#i-students"/></svg></span><div class="v" id="c-total">–</div><div class="l">Roʻyxatda jami</div></div>
 </div>
 
 {% if s.is_live and preview_enabled %}
@@ -63,6 +65,7 @@ Tasdiqlashda belgilanmagan kamera natijalari «Keldi», hal qilinmagan yozuvlar 
     <div class="session-cam-side">
       <h3>Ramka ranglari</h3>
       <ul class="legend-list small">
+        <li><i style="background:#6a84f5"></i><span><b>Odam</b> — sanaldi; ism hali aniqlanmagan yoki sinfda yuz rasmlari yoʻq</span></li>
         <li><i style="background:#28aa3c"></i><span><b>Tanildi</b> — ism yoziladi, davomatga qoʻshildi</span></li>
         <li><i style="background:#5ac85a"></i><span><b>Ishonchli moslik</b> — tasdiqlanmoqda (bir necha kadr)</span></li>
         <li><i style="background:#ffb400"></i><span><b>Noaniq</b> — ehtimoliy nomzod, «Tekshirish kerak»</span></li>

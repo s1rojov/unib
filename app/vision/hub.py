@@ -18,7 +18,7 @@ class FaceMark:
     """Jonli ko'rishda yuz ustiga chiziladigan belgi (faqat xotirada)."""
 
     box: tuple[int, int, int, int]
-    kind: str  # recognized / reliable / uncertain / unknown / low_quality / small
+    kind: str  # recognized / reliable / uncertain / unknown / low_quality / small / person
     label: str
     size: int
     quality_ok: bool
@@ -35,6 +35,7 @@ class CameraEntry:
     marks_seq: int = -1
     marks_at: float = 0.0
     session_id: int | None = None
+    people: int | None = None  # sinfdagi odam soni (sessiya tahlilidan)
     # Jonli ko'rish uchun dvigatel (sessiya bo'lmaganda faqat aniqlash)
     engine: object | None = None
     engine_lock: threading.Lock = field(default_factory=threading.Lock)

@@ -23,7 +23,7 @@ from .. import services
 from ..models import AuditLog, Camera, CameraCheck, RecognitionSettings, Session
 from .common import admin_required
 
-PASS_HEADERS = ("X-Faces", "X-Faces-Ok", "X-Recognized", "X-Min-Size", "X-Median-Size", "X-Width", "X-Height",
+PASS_HEADERS = ("X-Faces", "X-People", "X-Faces-Ok", "X-Recognized", "X-Min-Size", "X-Median-Size", "X-Width", "X-Height",
                 "X-Min-Face-Px", "X-Source", "X-Session", "X-Frame-Time")
 
 

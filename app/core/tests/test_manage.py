@@ -83,6 +83,44 @@ class ManageTests(TestCase):
         names = sorted(Student.objects.filter(school_class=cls).values_list("full_name", flat=True))
         self.assertEqual(names, ["Aliyev Ali Valiyevich", "Karimova Gulnoza", "Toshmatov Eshmat"])
 
+    def _import(self, cls, name, data):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        r = self.client.post(reverse("students_import"), {"school_class": cls.pk,
+                                                          "file": SimpleUploadedFile(name, data)}, follow=True)
+        self.assertEqual(r.status_code, 200)
+        return r.content.decode()
+
+    def test_student_import_xlsx(self):
+        import io
+
+        from openpyxl import Workbook
+
+        cls = SchoolClass.objects.create(name="4-B", academic_year="2026-2027")
+        wb = Workbook()
+        for row in (["№", "Familiya", "Ism", "Otasining ismi"], [1, "Karimov", "Jasur", "Anvarovich"],
+                    [2, "Yoʻldosheva", "Gʻuncha", None], [None, None, None, None]):
+            wb.active.append(row)
+        buf = io.BytesIO()
+        wb.save(buf)
+        self._import(cls, "oquvchilar.xlsx", buf.getvalue())
+        self._import(cls, "oquvchilar.xlsx", buf.getvalue())  # takror yuklash dublikat yaratmaydi
+        self.assertEqual(sorted(cls.students.values_list("full_name", flat=True)),
+                         ["Karimov Jasur Anvarovich", "Yoʻldosheva Gʻuncha"])
+
+    def test_student_import_bad_files_show_message(self):
+        cls = SchoolClass.objects.create(name="4-D", academic_year="2026-2027")
+        for name, data, text in [
+            ("a.xlsx", b"PK\x03\x04\r\nbuzilgan\rfayl", "Excel fayl oʻqilmadi"),
+            ("a.xls", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 50, "Eski Excel formati"),
+            ("a.csv", "Каримов;Жасур".encode("cp1251"), "UTF-8 emas"),
+            ("a.csv", b"Familiya;Ism\r\n", "topilmadi"),
+        ]:
+            self.assertIn(text, self._import(cls, name, data), name)
+        self.assertEqual(cls.students.count(), 0)
+        self._import(cls, "mac.csv", b"Familiya;Ism\rKarimov;Jasur\rSaidov;Aziz\r")  # eski \r qator oxiri
+        self.assertEqual(cls.students.count(), 2)
+
     def test_settings_edit(self):
         data = {f.name: getattr(RecognitionSettings.get(), f.name)
                 for f in RecognitionSettings._meta.fields if f.name not in ("id", "updated_at")}
