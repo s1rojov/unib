@@ -1,7 +1,8 @@
 from django import forms
 from django.contrib.auth.password_validation import validate_password
+from django.utils import timezone
 
-from .models import Camera, RecognitionSettings, Room, SchoolClass, Student, TeacherAssignment, User
+from .models import Camera, Consent, RecognitionSettings, Room, SchoolClass, Student, TeacherAssignment, User
 
 
 class StartSessionForm(forms.Form):
@@ -95,7 +96,27 @@ class CameraForm(forms.ModelForm):
 class SchoolClassForm(forms.ModelForm):
     class Meta:
         model = SchoolClass
-        fields = ("name", "academic_year")
+        fields = ("name", "academic_year", "homeroom_teacher")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        fld = self.fields["homeroom_teacher"]
+        fld.queryset = User.objects.filter(role=User.Role.TEACHER, is_active=True)
+        fld.label_from_instance = lambda u: u.display_name
+        fld.empty_label = "Biriktirilmagan"
+
+
+class ConsentForm(forms.ModelForm):
+    class Meta:
+        model = Consent
+        fields = ("given_by", "relation", "document_type", "document_ref", "given_on")
+        widgets = {"given_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+    def clean_given_on(self):
+        v = self.cleaned_data["given_on"]
+        if v > timezone.localdate():
+            raise forms.ValidationError("Rozilik sanasi kelajakda boʻlishi mumkin emas")
+        return v
 
 
 class StudentForm(forms.ModelForm):

@@ -6,12 +6,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import numpy as np
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Count, F, OuterRef, Q, Subquery, Sum
 from django.utils import timezone
 
 from . import crypto
@@ -20,10 +20,13 @@ from .models import (
     AuditLog,
     Camera,
     CameraEvent,
+    Consent,
     FaceTemplate,
     RecognitionSettings,
+    SchoolClass,
     Session,
     Student,
+    StudentLessonStat,
     TeacherAssignment,
     User,
     VisibilityInterval,
@@ -386,6 +389,8 @@ def enroll_samples(student: Student, files, user: User) -> list[SampleResult]:
     existing = student.templates.count()
     results: list[SampleResult] = []
     to_save: list[FaceTemplate] = []
+    ids, vecs = load_gallery_rows(student.school_class_id)
+    known: list[tuple[int, np.ndarray]] = list(zip(ids, vecs))
 
     def process(engine):
         engine.set_score_threshold(cfg.det_score_threshold)
@@ -412,6 +417,11 @@ def enroll_samples(student: Student, files, user: User) -> list[SampleResult]:
             if reasons:
                 results.append(SampleResult(name, False, "Sifat yetarli emas: " + ", ".join(reasons)))
                 continue
+            clash = _duplicate_reason(student, df.feature, known)
+            if clash:
+                results.append(SampleResult(name, False, clash))
+                continue
+            known.append((student.pk, df.feature))
             score = quality_score(q, cfg)
             thumb = face_thumbnail(img, df.box)
             tpl = FaceTemplate(
@@ -436,6 +446,42 @@ def enroll_samples(student: Student, files, user: User) -> list[SampleResult]:
         ).update(camera_eligible=True)
         audit(user, "templates_add", student, new=str(len(to_save)))
     return results
+
+
+# Bir xil rasm ikki oʻquvchiga biriktirilsa, ularning farqi Δ dan kichik boʻladi va kamera ikkalasini
+# ham hech qachon tanimaydi; bitta rasmning nusxalari esa «3 ta rasm — tayyor» degan yolgʻon holat beradi.
+SAME_PHOTO_SIMILARITY = 0.99
+OTHER_STUDENT_SIMILARITY = 0.90
+
+
+def _duplicate_reason(student: Student, feature: np.ndarray, known: list[tuple[int, np.ndarray]]) -> str:
+    best_other, best_sim = None, 0.0
+    for sid, v in known:
+        sim = float(np.dot(v, feature) / max(1e-12, float(np.linalg.norm(v) * np.linalg.norm(feature))))
+        if sid == student.pk:
+            if sim >= SAME_PHOTO_SIMILARITY:
+                return "Bu rasm shu oʻquvchiga allaqachon biriktirilgan — boshqa burchakdan olingan rasm kerak"
+        elif sim > best_sim:
+            best_other, best_sim = sid, sim
+    if best_sim >= OTHER_STUDENT_SIMILARITY:
+        other = Student.objects.filter(pk=best_other).values_list("full_name", flat=True).first()
+        return f"Rasm boshqa oʻquvchiniki boʻlishi mumkin: «{other}» rasmi bilan deyarli bir xil"
+    return ""
+
+
+def template_conflicts(school_class_id: int) -> dict[int, set[int]]:
+    """Rasmi shu sinfdagi boshqa oʻquvchiniki bilan deyarli bir xil boʻlganlar: {oʻquvchi: {kimlar bilan}}."""
+    ids, vecs = load_gallery_rows(school_class_id)
+    if len(ids) < 2:
+        return {}
+    v = vecs / np.maximum(np.linalg.norm(vecs, axis=1, keepdims=True), 1e-12)
+    out: dict[int, set[int]] = {}
+    for i, j in zip(*np.where(np.triu(v @ v.T, 1) >= OTHER_STUDENT_SIMILARITY)):
+        a, b = ids[int(i)], ids[int(j)]
+        if a != b:
+            out.setdefault(a, set()).add(b)
+            out.setdefault(b, set()).add(a)
+    return out
 
 
 def quality_score(q, cfg) -> float:
@@ -548,6 +594,12 @@ def _percentile(values, p):
     return float(np.percentile(np.asarray(values, dtype=float), p))
 
 
+def _analysed_seconds(session: Session) -> float:
+    end = session.ended_at or timezone.now()
+    start = session.first_frame_at or session.started_at
+    return max(0.0, (end - start).total_seconds())
+
+
 def session_report(session: Session) -> SessionReport:
     recs = list(session.records.select_related("student").all())
     cam = [r for r in recs if r.camera_status == CamStatus.RECOGNIZED]
@@ -557,8 +609,7 @@ def session_report(session: Session) -> SessionReport:
         for r in cam if r.displayed_at and r.camera_first_seen_at
     ]
     end = session.ended_at or timezone.now()
-    start = session.first_frame_at or session.started_at
-    analysed = max(0.0, (end - start).total_seconds())
+    analysed = _analysed_seconds(session)
     coverage = {}
     if analysed > 0:
         totals: dict[int, float] = {}
@@ -667,4 +718,184 @@ def class_enrollment_summary(school_class_id: int):
             ),
         )
         .order_by("full_name")
+    )
+
+
+# ---------------------------------------------------------------------------
+# Oʻquvchi profili (F-18), rozilik (F-16) va qarash yozuvi (F-20)
+# ---------------------------------------------------------------------------
+def profile_classes(user: User):
+    """Foydalanuvchi oʻquvchi profilini koʻra oladigan sinflar."""
+    if user.is_admin or user.is_psychologist:
+        return SchoolClass.objects.all()
+    if user.is_teacher:
+        return SchoolClass.objects.filter(homeroom_teacher=user)
+    return SchoolClass.objects.none()
+
+
+def can_view_profile(user: User, student: Student) -> bool:
+    """Psixolog, shu sinf rahbari va administrator. Fan oʻqituvchisi koʻrmaydi."""
+    if user.is_admin or user.is_psychologist:
+        return True
+    return user.is_teacher and student.school_class.homeroom_teacher_id == user.pk
+
+
+def can_view_trends(user: User, student: Student) -> bool:
+    """Shaxsiy trend (TZ 2 va 5-boʻlim): administrator davomatni koʻradi, shaxsiy trendni koʻrmaydi."""
+    return not user.is_admin and can_view_profile(user, student)
+
+
+def active_consent(student: Student, purpose: str) -> Consent | None:
+    return student.consents.filter(purpose=purpose, status=Consent.Status.ACTIVE).first()
+
+
+def give_behavior_consent(student: Student, user: User, **data) -> Consent:
+    if not user.is_admin:
+        raise PermissionDenied
+    try:
+        with transaction.atomic():
+            c = Consent.objects.create(student=student, purpose=Consent.Purpose.BEHAVIOR, recorded_by=user, **data)
+    except IntegrityError:
+        raise SessionError("Bu maqsad uchun amaldagi rozilik allaqachon bor")
+    audit(user, "consent_give", student, field=c.purpose, new=c.status)
+    return c
+
+
+def withdraw_behavior_consent(student: Student, user: User) -> int:
+    """Rozilikni qaytaradi va shu rozilik asosida yigʻilgan yozuvlarni oʻchiradi."""
+    if not user.is_admin:
+        raise PermissionDenied
+    with transaction.atomic():
+        active = list(Consent.objects.select_for_update().filter(
+            student=student, purpose=Consent.Purpose.BEHAVIOR, status=Consent.Status.ACTIVE
+        ))
+        if not active:
+            raise SessionError("Amaldagi rozilik yoʻq")
+        Consent.objects.filter(pk__in=[c.pk for c in active]).update(
+            status=Consent.Status.WITHDRAWN, withdrawn_on=timezone.now()
+        )
+        n, _ = StudentLessonStat.objects.filter(student=student).delete()
+        audit(user, "consent_withdraw", student, field=Consent.Purpose.BEHAVIOR,
+              old=Consent.Status.ACTIVE, new=Consent.Status.WITHDRAWN, note=f"oʻchirilgan yozuvlar={n}")
+    return n
+
+
+def behavior_consented_ids(school_class_id: int) -> set[int]:
+    return set(Consent.objects.filter(
+        purpose=Consent.Purpose.BEHAVIOR, status=Consent.Status.ACTIVE,
+        student__school_class_id=school_class_id, student__is_active=True,
+    ).values_list("student_id", flat=True))
+
+
+def record_gaze(session_id: int, deltas: dict[int, tuple[float, float]]) -> int:
+    """Worker: {oʻquvchi: (koʻringan s, qaragan s)} ni qoʻshadi. Rozilik yozish paytida qayta tekshiriladi —
+    rozilik qaytarilgandan keyin xotirada qolgan oʻlchov bazaga tushmaydi."""
+    if not deltas:
+        return 0
+    with transaction.atomic():
+        allowed = list(Consent.objects.select_for_update().filter(
+            student_id__in=list(deltas), purpose=Consent.Purpose.BEHAVIOR, status=Consent.Status.ACTIVE,
+        ).values_list("student_id", flat=True))
+        for sid in allowed:
+            observed, frontal = deltas[sid]
+            stat, _ = StudentLessonStat.objects.get_or_create(session_id=session_id, student_id=sid)
+            StudentLessonStat.objects.filter(pk=stat.pk).update(
+                observed_seconds=F("observed_seconds") + observed, frontal_seconds=F("frontal_seconds") + frontal,
+            )
+    return len(allowed)
+
+
+@dataclass
+class ProfileLesson:
+    record: AttendanceRecord
+    coverage: float | None  # kamera tanigan vaqt ulushi
+    arrival_minutes: int | None  # dars boshidan necha daqiqa keyin birinchi marta tanildi
+    last_seen_at: datetime | None
+
+    @property
+    def confirmed(self) -> bool:
+        return self.record.session.status == Session.Status.CONFIRMED
+
+
+@dataclass
+class ProfileWeek:
+    start: date
+    lessons: int = 0
+    present: int = 0
+    coverages: list[float] = field(default_factory=list)
+
+    @property
+    def present_ratio(self):
+        return self.present / self.lessons if self.lessons else None
+
+    @property
+    def coverage(self):
+        return sum(self.coverages) / len(self.coverages) if self.coverages else None
+
+
+@dataclass
+class StudentProfile:
+    lessons: list[ProfileLesson]  # yangisi birinchi
+    weeks: list[ProfileWeek]  # yangisi birinchi
+    confirmed: int
+    present: int
+    unconfirmed: int
+    coverage: float | None
+    gaze_lessons: int
+    gaze_seconds: float
+
+    @property
+    def present_ratio(self):
+        return self.present / self.confirmed if self.confirmed else None
+
+
+def student_profile(student: Student) -> StudentProfile:
+    """Davomat soniga faqat tasdiqlangan darslar kiradi. Mustaqil yoʻqlamasi tugamagan (pilot) darslar chiqarilmaydi."""
+    records = list(
+        AttendanceRecord.objects.filter(
+            student=student, session__status__in=[Session.Status.ENDED, Session.Status.CONFIRMED]
+        )
+        .exclude(session__pilot_blind=True, session__ground_truth_at__isnull=True)
+        .select_related("session", "session__teacher").order_by("-session__started_at")
+    )
+    session_ids = [r.session_id for r in records]
+    seen: dict[int, float] = {}
+    last: dict[int, datetime] = {}
+    for iv in VisibilityInterval.objects.filter(student=student, session_id__in=session_ids):
+        seen[iv.session_id] = seen.get(iv.session_id, 0.0) + iv.seconds
+        last[iv.session_id] = max(iv.ended_at, last.get(iv.session_id, iv.ended_at))
+    lessons: list[ProfileLesson] = []
+    weeks: dict[date, ProfileWeek] = {}
+    for r in records:
+        s = r.session
+        total = _analysed_seconds(s)
+        came = r.status == AttendanceRecord.Status.PRESENT
+        # Oʻqituvchi «Kelmadi» degan boʻlsa, kamera koʻrgani xato moslik — profilga kirmaydi
+        cov = min(1.0, seen[s.pk] / total) if came and s.pk in seen and total > 0 else None
+        arrival = None
+        if came and r.camera_first_seen_at:
+            arrival = max(0, int((r.camera_first_seen_at - s.started_at).total_seconds() // 60))
+        item = ProfileLesson(r, cov, arrival, last.get(s.pk) if came else None)
+        lessons.append(item)
+        if item.confirmed:
+            day = timezone.localtime(s.started_at).date()
+            w = weeks.setdefault(day - timedelta(days=day.weekday()), ProfileWeek(day - timedelta(days=day.weekday())))
+            w.lessons += 1
+            w.present += came
+            if cov is not None:
+                w.coverages.append(cov)
+    confirmed = [x for x in lessons if x.confirmed]
+    covs = [x.coverage for x in confirmed if x.coverage is not None]
+    gaze = StudentLessonStat.objects.filter(student=student, session_id__in=session_ids).aggregate(
+        n=Count("pk"), sec=Sum("observed_seconds")
+    )
+    return StudentProfile(
+        lessons=lessons,
+        weeks=sorted(weeks.values(), key=lambda w: w.start, reverse=True),
+        confirmed=len(confirmed),
+        present=sum(1 for x in confirmed if x.record.status == AttendanceRecord.Status.PRESENT),
+        unconfirmed=len(lessons) - len(confirmed),
+        coverage=sum(covs) / len(covs) if covs else None,
+        gaze_lessons=gaze["n"] or 0,
+        gaze_seconds=gaze["sec"] or 0.0,
     )

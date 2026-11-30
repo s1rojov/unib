@@ -30,6 +30,7 @@ from core.models import (
 )
 
 from .engine import FaceEngine
+from .gaze import GazeAccumulator
 from .hub import CameraHub, FaceMark
 from .matcher import (
     RELIABLE,
@@ -126,6 +127,7 @@ class SessionRunner(threading.Thread):
             self.frontal_max_yaw = cfg.frontal_max_yaw_deg
             self.tracker = FaceTracker(hold_seconds=cfg.headcount_hold_seconds)
             self.headcount = HeadcountSampler()
+            self.gaze = GazeAccumulator()
             self.gallery = self._load_gallery()
             self.confirm = ConfirmationTracker(self.params.confirm_frames, self.params.confirm_window_seconds,
                                                CONFIRM_MIN_GAP_SECONDS)
@@ -163,6 +165,7 @@ class SessionRunner(threading.Thread):
                     next_flush = now_m + INTERVAL_FLUSH_SECONDS
                     self.visibility.expire(timezone.now())
                     self._flush_intervals()
+                    self._flush_gaze()
                 if now_m >= next_count:
                     next_count = now_m + HEADCOUNT_SECONDS
                     self._flush_headcount()
@@ -190,6 +193,8 @@ class SessionRunner(threading.Thread):
                 if hasattr(self, "visibility"):
                     self.visibility.close_all()
                     self._flush_intervals()
+                if hasattr(self, "gaze"):
+                    self._flush_gaze()
                 if hasattr(self, "headcount"):
                     self._flush_headcount()
                 self._heartbeat(final=True)
@@ -201,6 +206,9 @@ class SessionRunner(threading.Thread):
 
     def _load_gallery(self) -> Gallery:
         ids, vecs = services.load_gallery_rows(self.class_id)
+        # F-20: qarash faqat xatti-harakat tahliliga roziligi bor oʻquvchi uchun yigʻiladi
+        self.gaze_allowed = services.behavior_consented_ids(self.class_id)
+        self.gaze.retain(self.gaze_allowed)
         self.names = dict(Student.objects.filter(school_class_id=self.class_id).values_list("id", "full_name"))
         return Gallery(ids, vecs)
 
@@ -272,6 +280,11 @@ class SessionRunner(threading.Thread):
         for tr in tracks:
             if tr.student_id in self.confirm.confirmed:
                 self.visibility.observe(tr.student_id, frame_time)
+        # F-20: juda kichik yuzda tayanch nuqtalar ishonchsiz — bosh yoʻnalishi hisoblanmaydi
+        for tr, row in zip(tracks, faces):
+            if (tr.student_id in self.gaze_allowed and tr.student_id in self.confirm.confirmed
+                    and min(row[2], row[3]) >= p.min_face_px):
+                self.gaze.observe(tr.student_id, tr.frontal, t)
 
     def _mark(self, tr, row) -> FaceMark:
         """Jonli ko'rish uchun yuz belgisi (faqat xotirada)."""
@@ -299,6 +312,9 @@ class SessionRunner(threading.Thread):
             frontal=w.frontal, identified=w.identified,
         )
         Session.objects.filter(pk=self.session_id).update(people_now=w.people, frontal_now=w.frontal)
+
+    def _flush_gaze(self):
+        services.record_gaze(self.session_id, self.gaze.flush())
 
     def _flush_intervals(self):
         for iv in self.visibility.pending():

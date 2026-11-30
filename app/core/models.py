@@ -19,6 +19,7 @@ class User(AbstractUser):
     class Role(models.TextChoices):
         ADMIN = "admin", "Administrator"
         TEACHER = "teacher", "Oʻqituvchi"
+        PSYCHOLOGIST = "psychologist", "Psixolog"
 
     role = models.CharField("rol", max_length=16, choices=Role.choices, default=Role.TEACHER)
 
@@ -42,6 +43,15 @@ class User(AbstractUser):
     @property
     def is_teacher(self):
         return self.is_active and self.role == self.Role.TEACHER
+
+    @property
+    def is_psychologist(self):
+        return self.is_active and self.role == self.Role.PSYCHOLOGIST
+
+    @property
+    def has_profiles(self):
+        """Oʻquvchi profillari menyusi: psixolog yoki sinf rahbari (F-21)."""
+        return self.is_psychologist or (self.is_teacher and self.homeroom_classes.exists())
 
     @property
     def display_name(self):
@@ -121,6 +131,11 @@ def mask_url(url: str) -> str:
 class SchoolClass(models.Model):
     name = models.CharField("nomi", max_length=50)
     academic_year = models.CharField("oʻquv yili", max_length=20, help_text="masalan: 2026-2027")
+    homeroom_teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="sinf rahbari", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="homeroom_classes", limit_choices_to={"role": User.Role.TEACHER},
+        help_text="Ixtiyoriy. Shu sinf oʻquvchilarining profilini koʻradi",
+    )
 
     class Meta:
         verbose_name = "sinf"
@@ -526,6 +541,24 @@ class VisibilityInterval(models.Model):
     @property
     def seconds(self):
         return max(0.0, (self.ended_at - self.started_at).total_seconds())
+
+
+class StudentLessonStat(models.Model):
+    """F-20: bitta darsda bitta oʻquvchining boshi qancha vaqt kamera (doska) tomonga qaragani.
+
+    Faqat xatti-harakat tahliliga roziligi amalda boʻlgan oʻquvchi uchun yoziladi; rozilik qaytarilsa oʻchadi.
+    Bu fakt, baho emas. Koʻrsatkich sifatida 2-bosqichda, kuzatuvchi tekshiruvidan keyin koʻrsatiladi.
+    """
+
+    session = models.ForeignKey(Session, on_delete=models.CASCADE, related_name="lesson_stats")
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="lesson_stats")
+    observed_seconds = models.FloatField("yuzi koʻrinib turgan vaqt (s)", default=0)
+    frontal_seconds = models.FloatField("kamera tomonga qaragan vaqt (s)", default=0)
+
+    class Meta:
+        verbose_name = "oʻquvchi dars koʻrsatkichi"
+        verbose_name_plural = "oʻquvchi dars koʻrsatkichlari"
+        constraints = [models.UniqueConstraint(fields=["session", "student"], name="uniq_lesson_stat")]
 
 
 class HeadcountSample(models.Model):

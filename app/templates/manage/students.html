@@ -31,6 +31,9 @@
   <a class="chip" href="{% url 'sinflar_create' %}" title="Yangi sinf">+</a>
 </div>
 
+{% if summary.conflict %}
+<div class="banner warn"><b>{{ summary.conflict }}</b> ta oʻquvchining rasmi sinfdagi boshqa oʻquvchi rasmi bilan deyarli bir xil. Kamera ularni <b>tanimaydi</b>: rasmlarni oʻchirib, har biriga oʻz rasmini biriktiring.</div>
+{% endif %}
 <div class="stats">
   <div class="stat"><span class="ic-wrap"><svg class="ic"><use href="#i-students"/></svg></span><div class="v">{{ summary.total }}</div><div class="l">Sinfda oʻquvchilar</div></div>
   <div class="stat ok"><span class="ic-wrap"><svg class="ic"><use href="#i-face"/></svg></span><div class="v">{{ summary.ready }}</div><div class="l">Rasmi tayyor — kamera taniydi</div></div>
@@ -51,9 +54,10 @@
       <td class="num muted">{{ forloop.counter }}</td>
       <td><span class="cell-main">{{ r.st.full_name }}</span>{% if not r.st.is_active %} <span class="badge">nofaol</span>{% endif %}{% if q %}<span class="cell-sub">{{ r.st.school_class }}</span>{% endif %}</td>
       <td class="hide-sm num muted">{{ r.st.student_code }}</td>
-      <td>{% if r.enroll == 'ready' %}<span class="badge ok">{{ r.templates }} ta — tayyor</span>{% elif r.enroll == 'partial' %}<span class="badge warn">{{ r.templates }} ta — yetarli emas</span>{% else %}<span class="badge bad">yoʻq</span>{% endif %}</td>
+      <td>{% if r.enroll == 'ready' %}<span class="badge ok">{{ r.templates }} ta — tayyor</span>{% elif r.enroll == 'conflict' %}<span class="badge bad">rasm boshqa oʻquvchida ham bor</span>{% elif r.enroll == 'partial' %}<span class="badge warn">{{ r.templates }} ta — yetarli emas</span>{% else %}<span class="badge bad">yoʻq</span>{% endif %}</td>
       <td style="text-align:right;white-space:nowrap">
         <a class="btn sm {% if r.enroll != 'ready' %}primary{% endif %}" href="{% url 'photos' %}?student={{ r.st.pk }}">{% if r.enroll == 'ready' %}Rasmlar{% else %}Rasm qoʻshish{% endif %}</a>
+        <a class="btn sm" href="{% url 'student_profile' r.st.pk %}">Profil</a>
         <a class="btn sm" href="{% url 'oquvchilar_edit' r.st.pk %}">Tahrirlash</a>
       </td>
     </tr>

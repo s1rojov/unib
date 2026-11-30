@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Oʻquvchi profillari{% endblock %}
+{% block topbar_title %}Oʻquvchi profillari{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Oʻquvchi profillari</h1>
+<p class="muted">{{ students|length }} ta oʻquvchi. Har bir profilni ochish audit jurnaliga yoziladi.</p></div></div>
+<div class="card flush"><div class="table-wrap"><table>
+  <thead><tr><th>F.I.Sh.</th><th>Sinf</th><th class="hide-sm">ID</th><th style="text-align:right">Amallar</th></tr></thead>
+  <tbody>{% for st in students %}
+  <tr><td><span class="cell-main">{{ st.full_name }}</span></td><td>{{ st.school_class }}</td><td class="hide-sm num muted">{{ st.student_code }}</td>
+    <td style="text-align:right"><a class="btn sm" href="{% url 'student_profile' st.pk %}">Profil</a></td></tr>
+  {% empty %}<tr><td colspan="4" class="muted">Oʻquvchi yoʻq</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

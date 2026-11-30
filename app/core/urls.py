@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from .views import cameras, crud, manage, sessions
+from .views import cameras, crud, manage, profiles, sessions
 
 urlpatterns = [
     path("", sessions.dashboard, name="dashboard"),
@@ -21,6 +21,11 @@ urlpatterns = [
     path("sessiyalar/<int:pk>/hisobot.csv", sessions.session_report_csv, name="session_report_csv"),
     path("sessiyalar/<int:pk>/kuzatuv/", sessions.session_observations, name="session_observations"),
     path("yozuvlar/<int:pk>/belgi/", sessions.record_mark, name="record_mark"),
+    # Oʻquvchi profili (psixolog, sinf rahbari; administrator — faqat davomat va rozilik)
+    path("oquvchilar/", profiles.profile_list, name="profile_list"),
+    path("oquvchilar/<int:pk>/", profiles.student_profile, name="student_profile"),
+    path("oquvchilar/<int:pk>/rozilik/", profiles.consent_give, name="consent_give"),
+    path("oquvchilar/<int:pk>/rozilik/qaytarish/", profiles.consent_withdraw, name="consent_withdraw"),
     # Boshqaruv (administrator)
     path("boshqaruv/", crud.manage_index, name="manage_index"),
     path("boshqaruv/parametrlar/", crud.settings_edit, name="settings_edit"),

@@ -14,7 +14,8 @@
 | Funksional talablar F-01 … F-17 | ✅ Hammasi amalga oshirilgan |
 | Lokal ishga tushirish (SQLite, kompyuter kamerasi) | ✅ Ishlaydi, tekshirilgan |
 | Haqiqiy yuzni tanish (YuNet + SFace) | ✅ Video va kompyuter kamerasida tekshirilgan |
-| Avtomatik testlar | ✅ 53 ta, hammasi o'tadi |
+| Avtomatik testlar | ✅ 77 ta, hammasi o'tadi |
+| O'quvchi profili (F-18), qarash yozuvi (F-20) | ✅ Yozilgan, testlangan; real darsda sinalmagan |
 | Docker Compose (PostgreSQL + HTTPS) | ⚠️ Fayllar tayyor, lekin build qilib **sinalmagan** |
 | Haqiqiy RTSP IP kamera, real sinf | ⏳ Sinalmagan (pilot vazifasi) |
 | Chegaralarni kalibrlash (T, Δ, N, yuz o'lchami) | ⏳ Pilotda |
@@ -114,7 +115,8 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 
 | Sinov | Natija |
 |---|---|
-| Avtomatik testlar (`manage.py test`) | 53/53 o'tdi |
+| Avtomatik testlar (`manage.py test`) | 77/77 o'tdi (30.11.2026) |
+| Tanish tekshiruvi (30.11.2026) | Sinovda hech kim tanilmagan sababi: 15 o'quvchining 45 andozasi 2 ta rasm nusxasi edi, farq Δ = 0. Algoritm toza galereyada ikki kishini 0,88 / 0,87 ball bilan tanidi, galereyada yo'q odamni «Keldi» qilmadi |
 | Video fayl orqali to'liq zanjir: andoza → worker → davomat | 2 o'quvchi <1 s ichida tanildi (ball 0,91 / 0,93); kelmagan o'quvchi «Tekshirish kerak»da qoldi; yopilgandan keyin yozuvlar o'zgarmadi |
 | Andoza rad etilishi | Kichik yuz, 2 ta yuzli rasm, yuzsiz rasm — to'g'ri xabar bilan rad etildi |
 | Ishlamaydigan RTSP kamera | Holat «Uzilgan», kamera «offline», parol loglarga chiqmadi |
@@ -170,6 +172,7 @@ Buyurtmachi tasdiqlaguncha shunday ishlaydi; hammasi o'zgartiriladi:
 | 20.11.2026 | Sessiya oynasida o'qituvchi uchun jonli kamera: yuz ramkalari (tanildi / noaniq / notanish / sifat past) va ismlar; faqat o'z faol sessiyasi, pilot rejimida yashirin |
 | 20.11.2026 | Chiroyli tanlash ro'yxatlari (qidiruv, klaviatura). Administrator uchun «Sessiyalar» bo'limi: filtrlar (holat, sinf, o'qituvchi, sana), bir nechtasini tanlab o'chirish, tasdiqlash sahifasi; davom etayotgan sessiya o'chirilmaydi; o'chirish audit jurnaliga yoziladi, eski audit yozuvlari saqlanadi |
 | 30.11.2026 | Sinfdagi odam soni (yuz rasmisiz): yuz kuzatuvchi (`vision/tracker.py`), `HeadcountSample`, jonli oynada va hisobotda odam soni, vaqt grafigi, kamera tomonga qaraganlar ulushi. Hisobot qayta qurildi. Tanish tezlashtirildi va chegaralar xavfsizroq qilindi (migratsiyalar `0004`–`0006`) |
+| 30.11.2026 | Fokus o'quvchida: o'quvchi profili (qatnashish tarixi, haftalik trend), psixolog roli va sinf rahbari, qarash har bir roziligi bor o'quvchi uchun (`StudentLessonStat`), xatti-harakat roziligi (berish/qaytarish), bir xil rasmni rad etish va ogohlantirish. Migratsiya `0007` |
 
 ## 8. Keyingi qadamlar
 

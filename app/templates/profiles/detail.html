@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{{ st.full_name }}{% endblock %}
+{% block topbar_title %}Oʻquvchi profili{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{% if user.is_admin %}{% url 'students' %}?class={{ st.school_class_id }}{% else %}{% url 'profile_list' %}{% endif %}">Oʻquvchilar</a> / profil</p>
+    <h1>{{ st.full_name }}</h1>
+    <p class="muted">{{ st.school_class }} · ID {{ st.student_code }}{% if not st.is_active %} · nofaol{% endif %}</p>
+  </div>
+</div>
+
+<h2>Qatnashish</h2>
+<div class="stats">
+  <div class="stat ok"><div class="v">{{ p.present }} <small>/ {{ p.confirmed }}</small></div><div class="l">Darsga kelgan (tasdiqlangan darslar)</div></div>
+  <div class="stat"><div class="v">{{ p.present_ratio|pct }}</div><div class="l">Qatnashish ulushi</div></div>
+  <div class="stat"><div class="v">{{ p.coverage|pct }}</div><div class="l">Kelgan darslarida kamera tanigan vaqt ulushi</div></div>
+  <div class="stat {% if p.unconfirmed %}warn{% endif %}"><div class="v">{{ p.unconfirmed }}</div><div class="l">Tasdiqlanmagan dars (hisobga kirmaydi)</div></div>
+</div>
+
+{% if trends %}
+<div class="card flush"><div class="card-head"><h2>Haftalik trend</h2><span class="muted">oʻquvchining oʻzi boʻyicha</span></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Hafta (dushanba)</th><th>Darslar</th><th>Keldi</th><th>Qatnashish</th><th>Kamera tanigan vaqt</th></tr></thead>
+  <tbody>{% for w in weeks %}
+  <tr><td class="num">{{ w.start|date:"d.m.Y" }}</td><td class="num">{{ w.lessons }}</td><td class="num">{{ w.present }}</td>
+    <td><div class="row" style="gap:.4rem;flex-wrap:nowrap"><div class="bar" style="width:80px"><span style="width:{{ w.present_ratio|pct_width }}%"></span></div><span class="num small">{{ w.present_ratio|pct }}</span></div></td>
+    <td class="num">{{ w.coverage|pct }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="muted">Tasdiqlangan dars hali yoʻq</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endif %}
+
+<div class="card flush"><div class="card-head"><h2>Darslar</h2><span class="muted">oxirgi {{ lessons|length }} ta</span></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Sana</th><th class="hide-sm">Oʻqituvchi</th><th>Holat</th><th class="hide-sm">Manba</th><th>Birinchi tanildi</th><th class="hide-sm">Oxirgi koʻrindi</th><th>Tanilgan vaqt</th></tr></thead>
+  <tbody>{% for x in lessons %}
+  <tr>
+    <td class="num">{{ x.record.session.started_at|date:"d.m.Y H:i" }}</td>
+    <td class="hide-sm">{{ x.record.session.teacher.display_name }}</td>
+    <td><span class="badge {% if x.record.status == 'present' %}ok{% elif x.record.status == 'absent' %}bad{% else %}warn{% endif %}">{{ x.record.get_status_display }}</span>{% if not x.confirmed %} <span class="badge">tasdiqlanmagan</span>{% endif %}</td>
+    <td class="hide-sm">{{ x.record.get_source_display }}</td>
+    <td class="num">{% if x.arrival_minutes is not None %}{{ x.record.camera_first_seen_at|date:"H:i" }} <span class="muted small">+{{ x.arrival_minutes }} daq</span>{% else %}—{% endif %}</td>
+    <td class="num hide-sm">{{ x.last_seen_at|date:"H:i"|default:"—" }}</td>
+    <td class="num">{{ x.coverage|pct }}</td>
+  </tr>
+  {% empty %}<tr><td colspan="7" class="muted">Dars yozuvi yoʻq</td></tr>{% endfor %}</tbody>
+</table></div></div>
+<p class="muted small">«+N daq» — kamera oʻquvchini sessiya boshidan necha daqiqa keyin tanigani. Bu kechikish boʻlmasligi ham mumkin: yuz koʻrinmagan boʻlsa, kamera kechroq taniydi.</p>
+
+<h2>Qiziqish</h2>
+<div class="card">
+  {% if consent %}
+    <p><span class="badge ok">Rozilik amalda</span> {{ consent.given_on|date:"d.m.Y" }} dan.
+    {% if trends %}Bosh yoʻnalishi {{ p.gaze_lessons }} ta darsda yozildi, jami {{ p.gaze_seconds|seconds }} kuzatildi.{% endif %}</p>
+    <p class="muted small">Koʻrsatkich 2-bosqichda, kuzatuvchi yozuvi bilan tekshirilgandan keyin koʻrsatiladi (F-20, F-23).</p>
+    {% if user.is_admin %}
+    <form method="post" action="{% url 'consent_withdraw' st.pk %}" onsubmit="return confirm('Rozilik qaytariladi va shu oʻquvchining yigʻilgan qarash yozuvlari butunlay oʻchiriladi. Davom etasizmi?')">{% csrf_token %}
+      <p class="muted small">Asos: {{ consent.given_by }} ({{ consent.relation }}), {{ consent.get_document_type_display }} {{ consent.document_ref }}</p>
+      <button class="btn danger">Rozilikni qaytarish</button></form>
+    {% endif %}
+  {% else %}
+    <p><span class="badge warn">Rozilik yoʻq</span> Qarash yozuvi yigʻilmaydi.</p>
+    {% if consent_form %}
+    <form method="post" action="{% url 'consent_give' st.pk %}">{% csrf_token %}
+      {% for f in consent_form %}<p><label for="{{ f.id_for_label }}">{{ f.label|capfirst }}</label><br>{{ f }}
+        {% for e in f.errors %}<span class="badge bad">{{ e }}</span>{% endfor %}</p>{% endfor %}
+      <button class="btn primary">Ota-ona roziligini qayd etish</button></form>
+    {% endif %}
+  {% endif %}
+</div>
+
+<h2>Ruhiy holat</h2>
+<div class="card"><p class="muted" style="margin:0">Hozir maʼlumot yigʻilmaydi. 3-bosqichda psixolog tasdiqlagan belgilar va oʻquvchi soʻrovnomasi qoʻshiladi; xulosani faqat psixolog chiqaradi.</p></div>
+{% endblock %}

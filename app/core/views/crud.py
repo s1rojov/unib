@@ -86,7 +86,9 @@ register(Resource(
 register(Resource(
     key="sinflar", model=SchoolClass, form=f.SchoolClassForm, title="Sinflar", title_one="sinf",
     columns=[("Nomi", lambda o: o.name), ("Oʻquv yili", lambda o: o.academic_year),
+             ("Sinf rahbari", lambda o: o.homeroom_teacher.display_name if o.homeroom_teacher else "—"),
              ("Oʻquvchilar", lambda o: o.students.filter(is_active=True).count())],
+    queryset=lambda: SchoolClass.objects.select_related("homeroom_teacher"),
     search=("name", "academic_year"),
     add_another=lambda o: {"academic_year": o.academic_year},
     section="Oʻquvchilar bazasi",

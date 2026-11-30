@@ -9,6 +9,9 @@
   <a class="btn" href="{% url 'students' %}{% if class_id %}?class={{ class_id }}{% endif %}">← Oʻquvchilar roʻyxati</a>
 </div>
 
+{% if conflict_count %}
+<div class="banner warn"><b>{{ conflict_count }}</b> ta oʻquvchining rasmi sinfdagi boshqa oʻquvchi rasmi bilan deyarli bir xil. Kamera ularni <b>tanimaydi</b>: eski rasmlarni oʻchirib, har biriga oʻz rasmini biriktiring.</div>
+{% endif %}
 {% if not classes %}
 <div class="card empty"><p>Avval sinf va oʻquvchilarni kiriting.</p><a class="btn primary" href="{% url 'sinflar_create' %}">+ Sinf qoʻshish</a></div>
 {% else %}
@@ -47,6 +50,7 @@
         <div><h2>{{ st.full_name }}</h2><span class="muted">{{ st.school_class }} · ID {{ st.student_code }}</span></div>
         <span class="spacer"></span>
         {% if enroll == 'ready' %}<span class="badge ok">{{ templates|length }} ta rasm — tayyor</span>
+        {% elif enroll == 'conflict' %}<span class="badge bad">rasm boshqa oʻquvchida ham bor</span>
         {% elif enroll == 'partial' %}<span class="badge warn">{{ templates|length }} ta rasm — kamida {{ cfg.enroll_min_samples }} ta kerak</span>
         {% else %}<span class="badge bad">rasm yoʻq</span>{% endif %}
         <a class="btn sm" href="{% url 'oquvchilar_edit' st.pk %}">Tahrirlash</a>

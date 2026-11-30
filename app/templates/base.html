@@ -58,12 +58,13 @@
       <a href="{% url 'manage_sessions' %}" class="{% if 'session' in u and request.GET.status != 'live' %}active{% endif %}"><svg class="ic"><use href="#i-sessions"/></svg>Barcha sessiyalar</a>
       <a href="{% url 'manage_sessions' %}?status=live" class="{% if u == 'manage_sessions' and request.GET.status == 'live' %}active{% endif %}"><svg class="ic"><use href="#i-radio"/></svg>Faol sessiyalar</a>
       {% else %}
-      <a href="{% url 'session_list' %}" class="{% if 'session' in u %}active{% endif %}"><svg class="ic"><use href="#i-sessions"/></svg>Sessiyalar</a>
+      {% if user.is_teacher %}<a href="{% url 'session_list' %}" class="{% if 'session' in u %}active{% endif %}"><svg class="ic"><use href="#i-sessions"/></svg>Sessiyalar</a>{% endif %}
+      {% if user.has_profiles %}<a href="{% url 'profile_list' %}" class="{% if 'profile' in u %}active{% endif %}"><svg class="ic"><use href="#i-students"/></svg>Oʻquvchi profillari</a>{% endif %}
       {% endif %}
       {% if user.is_admin %}
       <div class="sb-section">Oʻquvchilar bazasi</div>
       <a href="{% url 'sinflar_list' %}" class="{% if 'sinflar' in u %}active{% endif %}"><svg class="ic"><use href="#i-class"/></svg>Sinflar</a>
-      <a href="{% url 'students' %}" class="{% if u == 'students' or 'oquvchilar' in u %}active{% endif %}"><svg class="ic"><use href="#i-students"/></svg>Oʻquvchilar</a>
+      <a href="{% url 'students' %}" class="{% if u == 'students' or 'oquvchilar' in u or u == 'student_profile' %}active{% endif %}"><svg class="ic"><use href="#i-students"/></svg>Oʻquvchilar</a>
       <a href="{% url 'photos' %}" class="{% if u == 'photos' %}active{% endif %}"><svg class="ic"><use href="#i-face"/></svg>Yuz rasmlari</a>
 
       <div class="sb-section">Nazorat</div>

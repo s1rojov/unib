@@ -35,8 +35,10 @@ def _class_id(value, classes):
 def _roster(class_id, cfg):
     if not class_id:
         return []
+    conflicts = services.template_conflicts(class_id)
     return [
-        {"st": st, "templates": st.template_count, "enroll": services.enrollment_status(st, cfg)}
+        {"st": st, "templates": st.template_count,
+         "enroll": "conflict" if st.pk in conflicts else services.enrollment_status(st, cfg)}
         for st in services.class_enrollment_summary(class_id)
     ]
 
@@ -61,6 +63,7 @@ def students(request):
         "ready": sum(1 for r in rows if r["enroll"] == "ready"),
         "partial": sum(1 for r in rows if r["enroll"] == "partial"),
         "none": sum(1 for r in rows if r["enroll"] == "none"),
+        "conflict": sum(1 for r in rows if r["enroll"] == "conflict"),
     }
     return render(request, "manage/students.html", {
         "classes": classes, "class_id": class_id, "rows": rows, "cfg": cfg, "summary": summary, "q": q,
@@ -113,7 +116,8 @@ def photos(request):
         "templates": templates,
         "new_ids": {r.template.pk for r in results or [] if r.template is not None and r.template.pk},
         "st_thumb": next((t.pk for t in templates if t.has_thumb), None),
-        "enroll": services.enrollment_status(st, cfg) if st else None,
+        "enroll": next((r["enroll"] for r in rows if st and r["st"].pk == st.pk), None),
+        "conflict_count": sum(1 for r in rows if r["enroll"] == "conflict"),
         "upload_form": upload_form,
         "results": results,
         "next_st": next_st,
