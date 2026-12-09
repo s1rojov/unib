@@ -59,14 +59,61 @@ class RoomForm(forms.ModelForm):
         fields = ("name",)
 
 
+CAMERA_BRANDS = (
+    ("hikvision", "Hikvision / HiWatch"),
+    ("dahua", "Dahua / Imou"),
+    ("custom", "Boshqa (yoʻlni qoʻlda yozish)"),
+)
+
+
+def build_rtsp_url(*, brand, ip, port=None, login="", password="", channel=1, substream=False, path="") -> str:
+    """Kamera rekvizitlaridan RTSP ulanish manzilini yig'adi (static/js/camera-url.js bilan bir xil qoida)."""
+    from urllib.parse import quote
+
+    auth = ""
+    if login:
+        auth = quote(login, safe="") + (":" + quote(password, safe="") if password else "") + "@"
+    host = ip.strip() + (f":{port}" if port else "")
+    channel = channel or 1
+    if brand == "hikvision":
+        tail = f"/Streaming/Channels/{channel}0{2 if substream else 1}"
+    elif brand == "dahua":
+        tail = f"/cam/realmonitor?channel={channel}&subtype={1 if substream else 0}"
+    else:
+        tail = path.strip()
+        if tail and not tail.startswith("/"):
+            tail = "/" + tail
+    return f"rtsp://{auth}{host}{tail}"
+
+
 class CameraForm(forms.ModelForm):
+    # --- Manzil yig'uvchi: rekvizitlar alohida kiritiladi, URL avtomatik tuziladi ---
+    cam_brand = forms.ChoiceField(label="Kamera turi", choices=CAMERA_BRANDS, required=False, initial="hikvision")
+    cam_ip = forms.CharField(label="IP manzil", required=False, max_length=255,
+                             widget=forms.TextInput(attrs={"placeholder": "masalan: 87.192.248.228"}))
+    cam_port = forms.IntegerField(label="Port", required=False, min_value=1, max_value=65535, initial=554,
+                                  widget=forms.NumberInput(attrs={"placeholder": "554"}))
+    cam_login = forms.CharField(label="Login", required=False, max_length=100,
+                                widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": "admin"}))
+    cam_password = forms.CharField(label="Parol", required=False, max_length=200, strip=False,
+                                   widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+    cam_channel = forms.IntegerField(label="Kanal raqami", required=False, min_value=1, max_value=256, initial=1)
+    cam_stream = forms.ChoiceField(label="Oqim", required=False, initial="main", choices=(
+        ("main", "Asosiy (yuqori sifat)"), ("sub", "Qoʻshimcha (yengil)")))
+    cam_path = forms.CharField(label="Yoʻl", required=False, max_length=255,
+                               widget=forms.TextInput(attrs={"placeholder": "/stream1"}))
+
     rtsp_url = forms.CharField(
-        label="RTSP manzil yoki kamera raqami",
+        label="Tayyor ulanish URL",
         required=False,
         widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": "rtsp://login:parol@192.168.1.10:554/stream  yoki  0"}),
-        help_text="Kompyuter kamerasi uchun 0 (ikkinchi kamera — 1). Manzil shifrlangan holda saqlanadi va qayta "
-        "koʻrsatilmaydi; oʻzgartirmaslik uchun boʻsh qoldiring.",
+        help_text="Yuqoridagi maydonlardan avtomatik tuziladi; xohlasangiz qoʻlda ham yozish mumkin. Kompyuter kamerasi "
+        "uchun 0 (ikkinchi kamera — 1). Manzil shifrlangan holda saqlanadi va qayta koʻrsatilmaydi; "
+        "oʻzgartirmaslik uchun boʻsh qoldiring.",
     )
+
+    BUILDER_FIELDS = ("cam_brand", "cam_ip", "cam_port", "cam_login", "cam_password", "cam_channel", "cam_stream",
+                      "cam_path")
 
     class Meta:
         model = Camera
@@ -76,12 +123,34 @@ class CameraForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["room"].empty_label = "Xonani tanlang"
 
+    def builder_fields(self):
+        return [self[f] for f in self.BUILDER_FIELDS]
+
+    def head_fields(self):
+        return [self["room"], self["name"]]
+
+    def tail_fields(self):
+        return [self["is_active"]]
+
+    def clean(self):
+        data = super().clean()
+        ip = (data.get("cam_ip") or "").strip()
+        if not data.get("rtsp_url") and ip:
+            # JS ishlamagan holat: URL'ni serverda yig'amiz
+            data["rtsp_url"] = build_rtsp_url(
+                brand=data.get("cam_brand") or "custom", ip=ip, port=data.get("cam_port"),
+                login=data.get("cam_login") or "", password=data.get("cam_password") or "",
+                channel=data.get("cam_channel") or 1, substream=data.get("cam_stream") == "sub",
+                path=data.get("cam_path") or "",
+            )
+        if not data.get("rtsp_url") and not (self.instance and self.instance.rtsp_url_encrypted):
+            self.add_error("rtsp_url", "IP manzilni kiriting yoki tayyor URL yozing")
+        return data
+
     def clean_rtsp_url(self):
         v = self.cleaned_data.get("rtsp_url", "").strip()
         if v and not (v.lower().startswith(("rtsp://", "rtsps://")) or v.isdigit()):
             raise forms.ValidationError("Manzil rtsp:// bilan boshlanishi yoki kamera raqami (0, 1…) boʻlishi kerak")
-        if not v and not (self.instance and self.instance.rtsp_url_encrypted):
-            raise forms.ValidationError("Manzil kiritilishi shart")
         return v
 
     def save(self, commit=True):

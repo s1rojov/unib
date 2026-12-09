@@ -180,8 +180,11 @@ def crud_edit(request, key, pk):
     obj = get_object_or_404(r.model, pk=pk)
     form = _form_class(r, True)(request.POST or None, instance=obj, **_form_kwargs(r, request, True))
     if request.method == "POST" and form.is_valid():
-        changed = [fld for fld in form.changed_data if fld not in ("rtsp_url", "new_password")]
-        secret_changed = [fld for fld in form.changed_data if fld in ("rtsp_url", "new_password")]
+        # cam_* — manzil yig'uvchi maydonlari (IP, login, parol): jurnalga faqat «rtsp_url» deb yoziladi
+        secret = lambda fld: fld in ("rtsp_url", "new_password") or fld.startswith("cam_")  # noqa: E731
+        changed = [fld for fld in form.changed_data if not secret(fld)]
+        secret_changed = sorted({"rtsp_url" if fld.startswith("cam_") else fld
+                                 for fld in form.changed_data if secret(fld)})
         obj = form.save()
         note = "oʻzgargan: " + ", ".join(changed + [f"{s} (yashirin)" for s in secret_changed]) if form.changed_data else ""
         services.audit(request.user, f"{key}_update", obj, note=note[:255])

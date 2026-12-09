@@ -142,3 +142,44 @@ class ManageTests(TestCase):
         self.client.force_login(self.teacher)
         self.assertEqual(self.client.get(reverse("camera_snapshot", args=[cam.pk])).status_code, 403)
         self.assertEqual(self.client.get(reverse("cameras")).status_code, 403)
+
+
+class CameraUrlBuilderTests(TestCase):
+    def test_build_rtsp_url_variants(self):
+        from core.forms import build_rtsp_url
+
+        common = dict(ip="87.192.248.228", port=18010, login="admin", password="p@ss:1")
+        self.assertEqual(build_rtsp_url(brand="hikvision", channel=1, **common),
+                         "rtsp://admin:p%40ss%3A1@87.192.248.228:18010/Streaming/Channels/101")
+        self.assertTrue(build_rtsp_url(brand="hikvision", channel=3, substream=True, **common)
+                        .endswith("/Streaming/Channels/302"))
+        self.assertTrue(build_rtsp_url(brand="dahua", channel=2, substream=True, **common)
+                        .endswith("/cam/realmonitor?channel=2&subtype=1"))
+        self.assertEqual(build_rtsp_url(brand="custom", ip="10.0.0.5", path="stream1"), "rtsp://10.0.0.5/stream1")
+
+
+@override_settings(FIELD_ENCRYPTION_KEYS=[KEY])
+class CameraBuilderFormTests(TestCase):
+    def setUp(self):
+        crypto.reset_cache()
+        self.client.force_login(User.objects.create_user("adm", password="x" * 10, role=User.Role.ADMIN))
+
+    def test_url_built_server_side_from_parts(self):
+        room = Room.objects.create(name="101")
+        r = self.client.get(reverse("kameralar_create"))
+        self.assertContains(r, 'name="cam_ip"')
+        r = self.client.post(reverse("kameralar_create"), {
+            "room": room.pk, "name": "Kirish", "is_active": "on", "rtsp_url": "",
+            "cam_brand": "hikvision", "cam_ip": "87.192.248.228", "cam_port": "18010",
+            "cam_login": "admin", "cam_password": "secret", "cam_channel": "1", "cam_stream": "main"})
+        self.assertRedirects(r, reverse("cameras"))
+        self.assertEqual(Camera.objects.get().rtsp_url,
+                         "rtsp://admin:secret@87.192.248.228:18010/Streaming/Channels/101")
+        self.assertFalse(AuditLog.objects.filter(note__contains="secret").exists())
+
+    def test_nothing_entered_is_rejected(self):
+        room = Room.objects.create(name="102")
+        r = self.client.post(reverse("kameralar_create"), {"room": room.pk, "name": "X", "cam_brand": "hikvision"})
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "IP manzilni kiriting")
+        self.assertFalse(Camera.objects.exists())

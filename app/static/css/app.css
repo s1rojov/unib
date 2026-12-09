@@ -403,6 +403,16 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); width: 1
 .form-grid input[type=checkbox] { width: 16px; }
 .has-error input, .has-error select { border-color: var(--bad); }
 .helptext { color: var(--muted); font-size: 12px; }
+.form-grid p[hidden] { display: none; }
+.cam-builder {
+  margin: 20px 0; padding: 16px 18px 18px; border: 1px solid var(--border-soft); border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.cam-builder legend { padding: 0 6px; font-weight: 700; font-size: 13px; }
+.cam-url-out { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+.cam-url-row { display: flex; gap: 8px; }
+.cam-url-row input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
+.cam-url-out.has-error input { border-color: var(--bad); }
 .errorlist { color: var(--bad); margin: .25rem 0; padding-left: 1rem; font-size: 13px; }
 .form-actions {
   display: flex; gap: 10px; align-items: center; flex-wrap: wrap;

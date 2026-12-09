@@ -1,0 +1,20 @@
+{% load ui %}
+<div class="form-grid">{% include "crud/_fields.html" with fields=form.head_fields %}</div>
+
+<fieldset class="cam-builder" id="cam-builder">
+  <legend>Ulanish rekvizitlari</legend>
+  <div class="form-grid">{% include "crud/_fields.html" with fields=form.builder_fields %}</div>
+
+  <div class="cam-url-out{% if form.rtsp_url.errors %} has-error{% endif %}">
+    {{ form.rtsp_url.label_tag }}
+    <div class="cam-url-row">
+      {{ form.rtsp_url }}
+      <button type="button" class="btn" id="cam-url-copy">Nusxa olish</button>
+    </div>
+    <span class="helptext">{{ form.rtsp_url.help_text }}</span>
+    {{ form.rtsp_url.errors }}
+  </div>
+</fieldset>
+
+<div class="form-grid">{% include "crud/_fields.html" with fields=form.tail_fields %}</div>
+<script src="{% asset 'js/camera-url.js' %}" defer></script>

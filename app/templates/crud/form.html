@@ -13,7 +13,8 @@
   <div class="banner warn">Hali birorta sinf yoʻq. Avval <a href="{% url 'sinflar_create' %}">sinf qoʻshing</a>, soʻng oʻquvchini unga biriktiring.</div>
   {% endif %}
   {% if obj and r.key == 'kameralar' %}<p class="muted small" style="margin-top:0">Joriy manzil: <b>{{ obj.masked_url }}</b></p>{% endif %}
-  <div class="form-grid">{% include "crud/_fields.html" with fields=form %}</div>
+  {% if r.key == 'kameralar' %}{% include "crud/_camera_fields.html" %}
+  {% else %}<div class="form-grid">{% include "crud/_fields.html" with fields=form %}</div>{% endif %}
   <div class="form-actions">
     <button class="btn primary" type="submit">Saqlash</button>
     {% if r.can_add_another and not obj %}<button class="btn" type="submit" name="save_add" value="1">Saqlash va yana qoʻshish</button>{% endif %}
