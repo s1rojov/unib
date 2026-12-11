@@ -325,6 +325,12 @@ class RecognitionSettings(models.Model):
         "Kamera tomonga qaragan: maksimal burilish (°, taxminiy)", default=30.0,
         validators=[MinValueValidator(5), MaxValueValidator(80)],
     )
+    head_down_delta = models.FloatField(
+        "Pastga qaragan: egilish nisbati farqi", default=0.12,
+        validators=[MinValueValidator(0.03), MaxValueValidator(0.5)],
+        help_text="Oʻquvchining odatiy holatidan shuncha farq — «pastga qaragan». 0,12 ≈ 17°. "
+                  "Kichik boʻlsa daftarga qisqa qarash ham hisoblanadi; pilotda kuzatuvchi belgilari bilan tekshiriladi",
+    )
     # Andoza yaratish (F-02)
     enroll_min_samples = models.PositiveIntegerField("Andoza: minimal namunalar soni", default=3)
     enroll_max_samples = models.PositiveIntegerField("Andoza: maksimal namunalar soni", default=10)
@@ -544,21 +550,55 @@ class VisibilityInterval(models.Model):
 
 
 class StudentLessonStat(models.Model):
-    """F-20: bitta darsda bitta oʻquvchining boshi qancha vaqt kamera (doska) tomonga qaragani.
+    """F-20: bitta darsda bitta oʻquvchining boshi qayoqqa qancha vaqt qaragani.
 
-    Faqat xatti-harakat tahliliga roziligi amalda boʻlgan oʻquvchi uchun yoziladi; rozilik qaytarilsa oʻchadi.
-    Bu fakt, baho emas. Koʻrsatkich sifatida 2-bosqichda, kuzatuvchi tekshiruvidan keyin koʻrsatiladi.
+    Kamera tanigan yoki oʻqituvchi «Keldi» degan oʻquvchi kuzatiladi (oʻqituvchi «Kelmadi» desa — yoʻq),
+    faqat xatti-harakat tahliliga roziligi amalda boʻlsa; rozilik qaytarilsa yozuv oʻchadi.
+    Bu fakt, baho emas: boshning taxminiy yoʻnalishi, diqqatning oʻzi emas.
     """
+
+    SLOT_SECONDS = 10  # vision.attention.SLOT_SECONDS bilan bir xil
 
     session = models.ForeignKey(Session, on_delete=models.CASCADE, related_name="lesson_stats")
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="lesson_stats")
     observed_seconds = models.FloatField("yuzi koʻrinib turgan vaqt (s)", default=0)
     frontal_seconds = models.FloatField("kamera tomonga qaragan vaqt (s)", default=0)
+    away_seconds = models.FloatField("yon tomonga qaragan vaqt (s)", default=0)
+    down_seconds = models.FloatField("pastga qaragan vaqt (s)", default=0)
+    hidden_seconds = models.FloatField("joyida, yuzi koʻrinmagan vaqt (s)", default=0)
+    longest_off_seconds = models.FloatField("eng uzun uzluksiz doskaga qaramagan vaqt (s)", default=0)
+    # Har bir belgi — sessiya boshidan SLOT_SECONDS lik katak: F doska, A yon, D past, H yuz yoʻq, . kuzatilmagan
+    timeline = models.TextField("vaqt chizigʻi", blank=True, default="")
 
     class Meta:
         verbose_name = "oʻquvchi dars koʻrsatkichi"
         verbose_name_plural = "oʻquvchi dars koʻrsatkichlari"
         constraints = [models.UniqueConstraint(fields=["session", "student"], name="uniq_lesson_stat")]
+
+    @property
+    def tracked_seconds(self) -> float:
+        """Oʻquvchi joyida kuzatilgan jami vaqt (yuzi koʻringan + koʻrinmagan)."""
+        return self.observed_seconds + self.hidden_seconds
+
+    def share(self, seconds: float) -> float | None:
+        total = self.tracked_seconds
+        return min(1.0, seconds / total) if total > 0 else None
+
+    @property
+    def frontal_share(self):
+        return self.share(self.frontal_seconds)
+
+    @property
+    def away_share(self):
+        return self.share(self.away_seconds)
+
+    @property
+    def down_share(self):
+        return self.share(self.down_seconds)
+
+    @property
+    def hidden_share(self):
+        return self.share(self.hidden_seconds)
 
 
 class HeadcountSample(models.Model):

@@ -291,6 +291,7 @@ def session_report(request, pk):
         "s": s, "rep": rep, "rows": rows, "h": rep.headcount,
         "events": s.camera_events.all(),
         "audit": AuditLog.objects.filter(session=s).select_related("actor")[:100],
+        "can_attention": services.can_view_attention(request.user, s),
     })
 
 

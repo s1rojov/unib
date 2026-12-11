@@ -85,6 +85,25 @@ def estimate_yaw_deg(landmarks: np.ndarray) -> float:
     return float(np.degrees(np.arctan(abs(offset) / dist / 0.5)))
 
 
+def estimate_pitch_ratio(landmarks: np.ndarray) -> float:
+    """Boshning pastga/yuqoriga egilishi uchun nisbat (taxminiy, 5 ta nuqtadan).
+
+    Burun uchi «ko'zlar o'rtasi → og'iz o'rtasi» o'qida qayerda turgani: 0 — ko'zlar chizig'ida,
+    1 — og'iz chizig'ida. To'g'ri qaraganda ~0,5; bosh pastga egilsa burun uchi (u oldinga chiqib
+    turadi) og'iz tomonga suriladi va nisbat oshadi, yuqoriga qarasa kamayadi. Bosh yonboshga
+    qiyshaysa (roll) nisbat o'zgarmaydi. Kameraning balandligi nisbatga ta'sir qiladi, shuning
+    uchun mutlaq chegara emas, o'quvchining o'z odatiy qiymatidan farqi ishlatiladi (`attention.PitchBaseline`).
+    """
+    lm = np.asarray(landmarks, dtype=np.float64).reshape(5, 2)
+    eyes = (lm[0] + lm[1]) / 2.0
+    mouth = (lm[3] + lm[4]) / 2.0
+    axis = mouth - eyes
+    length2 = float(np.dot(axis, axis))
+    if length2 < 1e-6:
+        return 0.5
+    return float(np.dot(lm[2] - eyes, axis) / length2)
+
+
 class Gallery:
     """Sinf andozalari: har bir o'quvchi uchun bir nechta normallashgan vektor."""
 

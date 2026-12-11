@@ -7,7 +7,7 @@ from django.views.decorators.http import require_POST
 
 from .. import services
 from ..forms import ConsentForm
-from ..models import Consent, Student
+from ..models import Consent, Session, Student
 from .common import admin_required
 
 MAX_LESSONS = 60
@@ -77,3 +77,20 @@ def consent_withdraw(request, pk):
     else:
         messages.success(request, f"Rozilik qaytarildi, {n} ta dars yozuvi oʻchirildi.")
     return redirect("student_profile", pk=pk)
+
+
+@login_required
+def lesson_attention(request, pk):
+    """F-20: darsdagi har bir oʻquvchining qarash yoʻnalishi. Psixolog va shu sinf rahbari; har koʻrish auditda."""
+    s = get_object_or_404(Session.objects.select_related("school_class", "room", "teacher"), pk=pk)
+    if not services.can_view_attention(request.user, s):
+        raise PermissionDenied
+    if s.camera_results_hidden:
+        raise PermissionDenied  # pilot: mustaqil yoʻqlama tugaguncha kamera natijasi koʻrsatilmaydi
+    services.audit(request.user, "attention_view", s, session=s)
+    return render(request, "sessions/attention.html", {
+        "s": s,
+        "att": services.session_attention(s),
+        "focus": request.GET.get("oquvchi", ""),
+        "states": [(k, v) for k, v in services.STATE_LABELS.items()],
+    })

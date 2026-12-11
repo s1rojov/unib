@@ -22,18 +22,18 @@
 {% if trends %}
 <div class="card flush"><div class="card-head"><h2>Haftalik trend</h2><span class="muted">oʻquvchining oʻzi boʻyicha</span></div>
 <div class="table-wrap"><table>
-  <thead><tr><th>Hafta (dushanba)</th><th>Darslar</th><th>Keldi</th><th>Qatnashish</th><th>Kamera tanigan vaqt</th></tr></thead>
+  <thead><tr><th>Hafta (dushanba)</th><th>Darslar</th><th>Keldi</th><th>Qatnashish</th><th>Kamera tanigan vaqt</th><th>Doskaga qaragan</th></tr></thead>
   <tbody>{% for w in weeks %}
   <tr><td class="num">{{ w.start|date:"d.m.Y" }}</td><td class="num">{{ w.lessons }}</td><td class="num">{{ w.present }}</td>
     <td><div class="row" style="gap:.4rem;flex-wrap:nowrap"><div class="bar" style="width:80px"><span style="width:{{ w.present_ratio|pct_width }}%"></span></div><span class="num small">{{ w.present_ratio|pct }}</span></div></td>
-    <td class="num">{{ w.coverage|pct }}</td></tr>
-  {% empty %}<tr><td colspan="5" class="muted">Tasdiqlangan dars hali yoʻq</td></tr>{% endfor %}</tbody>
+    <td class="num">{{ w.coverage|pct }}</td><td class="num">{{ w.frontal_share|pct }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="muted">Tasdiqlangan dars hali yoʻq</td></tr>{% endfor %}</tbody>
 </table></div></div>
 {% endif %}
 
 <div class="card flush"><div class="card-head"><h2>Darslar</h2><span class="muted">oxirgi {{ lessons|length }} ta</span></div>
 <div class="table-wrap"><table>
-  <thead><tr><th>Sana</th><th class="hide-sm">Oʻqituvchi</th><th>Holat</th><th class="hide-sm">Manba</th><th>Birinchi tanildi</th><th class="hide-sm">Oxirgi koʻrindi</th><th>Tanilgan vaqt</th></tr></thead>
+  <thead><tr><th>Sana</th><th class="hide-sm">Oʻqituvchi</th><th>Holat</th><th class="hide-sm">Manba</th><th>Birinchi tanildi</th><th class="hide-sm">Oxirgi koʻrindi</th><th>Tanilgan vaqt</th>{% if trends %}<th>Doskaga qaragan</th>{% endif %}</tr></thead>
   <tbody>{% for x in lessons %}
   <tr>
     <td class="num">{{ x.record.session.started_at|date:"d.m.Y H:i" }}</td>
@@ -43,17 +43,21 @@
     <td class="num">{% if x.arrival_minutes is not None %}{{ x.record.camera_first_seen_at|date:"H:i" }} <span class="muted small">+{{ x.arrival_minutes }} daq</span>{% else %}—{% endif %}</td>
     <td class="num hide-sm">{{ x.last_seen_at|date:"H:i"|default:"—" }}</td>
     <td class="num">{{ x.coverage|pct }}</td>
+    {% if trends %}<td class="num">{% if x.attention %}<a href="{% url 'lesson_attention' x.record.session_id %}?oquvchi={{ st.pk }}#focus" title="Darsdagi diqqat">{{ x.attention.frontal_share|pct }}</a>{% else %}—{% endif %}</td>{% endif %}
   </tr>
-  {% empty %}<tr><td colspan="7" class="muted">Dars yozuvi yoʻq</td></tr>{% endfor %}</tbody>
+  {% empty %}<tr><td colspan="8" class="muted">Dars yozuvi yoʻq</td></tr>{% endfor %}</tbody>
 </table></div></div>
 <p class="muted small">«+N daq» — kamera oʻquvchini sessiya boshidan necha daqiqa keyin tanigani. Bu kechikish boʻlmasligi ham mumkin: yuz koʻrinmagan boʻlsa, kamera kechroq taniydi.</p>
 
-<h2>Qiziqish</h2>
+<h2>Darsdagi diqqat</h2>
 <div class="card">
   {% if consent %}
     <p><span class="badge ok">Rozilik amalda</span> {{ consent.given_on|date:"d.m.Y" }} dan.
-    {% if trends %}Bosh yoʻnalishi {{ p.gaze_lessons }} ta darsda yozildi, jami {{ p.gaze_seconds|seconds }} kuzatildi.{% endif %}</p>
-    <p class="muted small">Koʻrsatkich 2-bosqichda, kuzatuvchi yozuvi bilan tekshirilgandan keyin koʻrsatiladi (F-20, F-23).</p>
+    {% if trends %}Bosh yoʻnalishi {{ p.gaze_lessons }} ta tasdiqlangan darsda yozildi, jami {{ p.gaze_seconds|seconds }} kuzatildi{% if p.frontal_share is not None %};
+      shundan <b>{{ p.frontal_share|pct }}</b> doskaga qaragan{% endif %}.{% endif %}</p>
+    <p class="muted small">Bu boshning taxminiy yoʻnalishi, diqqatning oʻzi emas: «pastga» — daftarga yozish ham boʻlishi mumkin.
+      Har bir dars boʻyicha batafsil (yon tomonga, pastga, yuzi koʻrinmadi, vaqt chizigʻi) — «Darslar» jadvalidagi foizni bosing.
+      Koʻrsatkich kuzatuvchi belgilari bilan solishtirib tekshiriladi (F-17).</p>
     {% if user.is_admin %}
     <form method="post" action="{% url 'consent_withdraw' st.pk %}" onsubmit="return confirm('Rozilik qaytariladi va shu oʻquvchining yigʻilgan qarash yozuvlari butunlay oʻchiriladi. Davom etasizmi?')">{% csrf_token %}
       <p class="muted small">Asos: {{ consent.given_by }} ({{ consent.relation }}), {{ consent.get_document_type_display }} {{ consent.document_ref }}</p>

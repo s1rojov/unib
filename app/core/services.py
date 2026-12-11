@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 import numpy as np
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from . import crypto
@@ -22,6 +22,7 @@ from .models import (
     CameraEvent,
     Consent,
     FaceTemplate,
+    ObserverAnnotation,
     RecognitionSettings,
     SchoolClass,
     Session,
@@ -844,9 +845,21 @@ def behavior_consented_ids(school_class_id: int) -> set[int]:
     ).values_list("student_id", flat=True))
 
 
-def record_gaze(session_id: int, deltas: dict[int, tuple[float, float]]) -> int:
-    """Worker: {oʻquvchi: (koʻringan s, qaragan s)} ni qoʻshadi. Rozilik yozish paytida qayta tekshiriladi —
+def behavior_watch_ids(session_id: int, consented: set[int], camera_confirmed: set[int]) -> set[int]:
+    """Kimning xatti-harakati yigʻiladi: roziligi bor va (kamera tanigan yoki oʻqituvchi «Keldi» degan).
+    Oʻqituvchi «Kelmadi» desa — kamera xato moslik qilgan, bu odam oʻquvchi nomidan kuzatilmaydi."""
+    marks = dict(AttendanceRecord.objects.filter(session_id=session_id).exclude(teacher_mark="")
+                 .values_list("student_id", "teacher_mark"))
+    present = {sid for sid, m in marks.items() if m == Mark.PRESENT}
+    absent = {sid for sid, m in marks.items() if m == Mark.ABSENT}
+    return consented & ((camera_confirmed | present) - absent)
+
+
+def record_attention(session_id: int, deltas: dict) -> int:
+    """Worker: {oʻquvchi: AttentionDelta} ni qoʻshadi. Rozilik yozish paytida qayta tekshiriladi —
     rozilik qaytarilgandan keyin xotirada qolgan oʻlchov bazaga tushmaydi."""
+    from vision.attention import AWAY, DOWN, FRONTAL, HIDDEN, merge_timeline
+
     if not deltas:
         return 0
     with transaction.atomic():
@@ -854,12 +867,148 @@ def record_gaze(session_id: int, deltas: dict[int, tuple[float, float]]) -> int:
             student_id__in=list(deltas), purpose=Consent.Purpose.BEHAVIOR, status=Consent.Status.ACTIVE,
         ).values_list("student_id", flat=True))
         for sid in allowed:
-            observed, frontal = deltas[sid]
-            stat, _ = StudentLessonStat.objects.get_or_create(session_id=session_id, student_id=sid)
+            d = deltas[sid]
+            StudentLessonStat.objects.get_or_create(session_id=session_id, student_id=sid)
+            stat = StudentLessonStat.objects.select_for_update().get(session_id=session_id, student_id=sid)
             StudentLessonStat.objects.filter(pk=stat.pk).update(
-                observed_seconds=F("observed_seconds") + observed, frontal_seconds=F("frontal_seconds") + frontal,
+                observed_seconds=F("observed_seconds") + d.observed,
+                frontal_seconds=F("frontal_seconds") + d.seconds[FRONTAL],
+                away_seconds=F("away_seconds") + d.seconds[AWAY],
+                down_seconds=F("down_seconds") + d.seconds[DOWN],
+                hidden_seconds=F("hidden_seconds") + d.seconds[HIDDEN],
+                longest_off_seconds=max(stat.longest_off_seconds, d.longest_off),
+                timeline=merge_timeline(stat.timeline, d.slots),
             )
     return len(allowed)
+
+
+# ---------------------------------------------------------------------------
+# Darsdagi diqqat (F-20): oʻquvchilar boʻyicha, faqat psixolog va sinf rahbari uchun
+# ---------------------------------------------------------------------------
+STATE_LABELS = {"F": "Doskaga qaragan", "A": "Yon tomonga", "D": "Pastga", "H": "Yuzi koʻrinmadi", ".": "Kuzatilmagan"}
+# Kuzatuvchi belgisi va kamera holati qachon «mos» hisoblanadi
+OBSERVER_EXPECT = {
+    ObserverAnnotation.Event.LOOK_BOARD: {"F"},
+    ObserverAnnotation.Event.HEAD_DOWN: {"D", "H"},
+    ObserverAnnotation.Event.DISTRACTED: {"A", "D", "H"},
+}
+OBSERVER_TOLERANCE_SECONDS = 5  # kuzatuvchi vaqtni qoʻlda yozadi: belgi atrofidagi ±5 s qaraladi
+
+
+def can_view_attention(user: User, session: Session) -> bool:
+    """Shaxsiy xatti-harakat maʼlumoti: psixolog va shu sinf rahbari. Administrator va fan oʻqituvchisi koʻrmaydi
+    (profil trendi bilan bir xil qoida, TZ 2 va 5-boʻlim)."""
+    if not user.is_active:
+        return False
+    if user.is_psychologist:
+        return True
+    return user.is_teacher and session.school_class.homeroom_teacher_id == user.pk
+
+
+@dataclass
+class MinuteCell:
+    start: datetime
+    state: str  # eng koʻp uchragan holat yoki «.»
+    frontal: int  # doskaga qaragan kataklar
+    observed: int  # kuzatilgan kataklar
+
+    @property
+    def label(self) -> str:
+        return STATE_LABELS[self.state]
+
+
+@dataclass
+class AttentionRow:
+    student: Student
+    stat: StudentLessonStat
+    minutes: list[MinuteCell]
+
+
+@dataclass
+class ClassMinute:
+    start: datetime
+    share: float | None  # kuzatilgan oʻquvchilar boʻyicha doskaga qaragan ulush
+    students: int
+
+
+@dataclass
+class SessionAttention:
+    rows: list[AttentionRow]
+    curve: list[ClassMinute]
+    frontal_share: float | None  # sinf boʻyicha (kuzatilgan vaqtga tortilgan)
+    no_consent: int  # darsda boʻlgan, lekin roziligi yoʻq
+    no_data: int  # roziligi bor, darsda boʻlgan, lekin kamera yuzini bogʻlay olmagan
+    agreement: dict | None = None
+
+
+def _timeline_minutes(timeline: str, origin: datetime, minutes: int) -> list[MinuteCell]:
+    per = max(1, 60 // StudentLessonStat.SLOT_SECONDS)
+    cells = []
+    for m in range(minutes):
+        chunk = [c for c in timeline[m * per:(m + 1) * per] if c != "."]
+        state = max(set(chunk), key=chunk.count) if chunk else "."
+        cells.append(MinuteCell(origin + timedelta(minutes=m), state, chunk.count("F"), len(chunk)))
+    return cells
+
+
+def observer_agreement(session: Session, stats: dict[int, StudentLessonStat]) -> dict | None:
+    """F-17 kuzatuvchi belgilarini kamera holati bilan solishtiradi (2-bosqich koʻrsatkichini tekshirish)."""
+    anns = [a for a in session.annotations.all() if a.event in OBSERVER_EXPECT]
+    if not anns:
+        return None
+    slot = StudentLessonStat.SLOT_SECONDS
+    by_event: dict[str, list[int]] = {}
+    agree = measured = 0
+    for a in anns:
+        stat = stats.get(a.student_id)
+        if stat is None:
+            continue
+        lo = (a.at - session.started_at).total_seconds() - OBSERVER_TOLERANCE_SECONDS
+        i0, i1 = int(lo // slot), int((lo + 2 * OBSERVER_TOLERANCE_SECONDS) // slot)
+        chars = [stat.timeline[i] for i in range(max(0, i0), i1 + 1) if i < len(stat.timeline) and stat.timeline[i] != "."]
+        if not chars:
+            continue
+        ok = any(c in OBSERVER_EXPECT[a.event] for c in chars)
+        measured += 1
+        agree += ok
+        e = by_event.setdefault(a.event, [0, 0])
+        e[0] += ok
+        e[1] += 1
+    labels = dict(ObserverAnnotation.Event.choices)
+    return {
+        "total": len(anns),
+        "measured": measured,
+        "agree": agree,
+        "ratio": agree / measured if measured else None,
+        "events": [{"label": labels[k], "agree": v[0], "measured": v[1], "ratio": v[0] / v[1]}
+                   for k, v in by_event.items()],
+    }
+
+
+def session_attention(session: Session) -> SessionAttention:
+    stats = {s.student_id: s for s in session.lesson_stats.select_related("student")}
+    end = session.ended_at or timezone.now()
+    minutes = min(24 * 60, max(1, -(-int((end - session.started_at).total_seconds()) // 60)))
+    rows = [
+        AttentionRow(st.student, st, _timeline_minutes(st.timeline, session.started_at, minutes))
+        for st in sorted(stats.values(), key=lambda x: x.student.full_name)
+    ]
+    curve = []
+    for m in range(minutes):
+        cells = [r.minutes[m] for r in rows if r.minutes[m].observed]
+        share = sum(c.frontal / c.observed for c in cells) / len(cells) if cells else None
+        curve.append(ClassMinute(session.started_at + timedelta(minutes=m), share, len(cells)))
+    tracked = sum(s.tracked_seconds for s in stats.values())
+    present = set(session.records.filter(status=AttendanceRecord.Status.PRESENT).values_list("student_id", flat=True))
+    consented = behavior_consented_ids(session.school_class_id)
+    return SessionAttention(
+        rows=rows,
+        curve=curve,
+        frontal_share=sum(s.frontal_seconds for s in stats.values()) / tracked if tracked else None,
+        no_consent=len(present - consented),
+        no_data=len((present & consented) - set(stats)),
+        agreement=observer_agreement(session, stats),
+    )
 
 
 @dataclass
@@ -868,6 +1017,7 @@ class ProfileLesson:
     coverage: float | None  # kamera tanigan vaqt ulushi
     arrival_minutes: int | None  # dars boshidan necha daqiqa keyin birinchi marta tanildi
     last_seen_at: datetime | None
+    attention: StudentLessonStat | None = None  # F-20: faqat rozilik bilan va kuzatilgan boʻlsa
 
     @property
     def confirmed(self) -> bool:
@@ -880,6 +1030,8 @@ class ProfileWeek:
     lessons: int = 0
     present: int = 0
     coverages: list[float] = field(default_factory=list)
+    frontal_seconds: float = 0.0
+    tracked_seconds: float = 0.0
 
     @property
     def present_ratio(self):
@@ -888,6 +1040,10 @@ class ProfileWeek:
     @property
     def coverage(self):
         return sum(self.coverages) / len(self.coverages) if self.coverages else None
+
+    @property
+    def frontal_share(self):
+        return self.frontal_seconds / self.tracked_seconds if self.tracked_seconds else None
 
 
 @dataclass
@@ -899,7 +1055,8 @@ class StudentProfile:
     unconfirmed: int
     coverage: float | None
     gaze_lessons: int
-    gaze_seconds: float
+    gaze_seconds: float  # kuzatilgan jami vaqt (yuzi koʻringan + koʻrinmagan)
+    frontal_share: float | None = None  # shu vaqtning doskaga qaragan ulushi
 
     @property
     def present_ratio(self):
@@ -921,6 +1078,7 @@ def student_profile(student: Student) -> StudentProfile:
     for iv in VisibilityInterval.objects.filter(student=student, session_id__in=session_ids):
         seen[iv.session_id] = seen.get(iv.session_id, 0.0) + iv.seconds
         last[iv.session_id] = max(iv.ended_at, last.get(iv.session_id, iv.ended_at))
+    stats = {x.session_id: x for x in StudentLessonStat.objects.filter(student=student, session_id__in=session_ids)}
     lessons: list[ProfileLesson] = []
     weeks: dict[date, ProfileWeek] = {}
     for r in records:
@@ -932,7 +1090,8 @@ def student_profile(student: Student) -> StudentProfile:
         arrival = None
         if came and r.camera_first_seen_at:
             arrival = max(0, int((r.camera_first_seen_at - s.started_at).total_seconds() // 60))
-        item = ProfileLesson(r, cov, arrival, last.get(s.pk) if came else None)
+        stat = stats.get(s.pk) if came and s.pk in stats and stats[s.pk].tracked_seconds > 0 else None
+        item = ProfileLesson(r, cov, arrival, last.get(s.pk) if came else None, stat)
         lessons.append(item)
         if item.confirmed:
             day = timezone.localtime(s.started_at).date()
@@ -941,11 +1100,13 @@ def student_profile(student: Student) -> StudentProfile:
             w.present += came
             if cov is not None:
                 w.coverages.append(cov)
+            if stat is not None:
+                w.frontal_seconds += stat.frontal_seconds
+                w.tracked_seconds += stat.tracked_seconds
     confirmed = [x for x in lessons if x.confirmed]
     covs = [x.coverage for x in confirmed if x.coverage is not None]
-    gaze = StudentLessonStat.objects.filter(student=student, session_id__in=session_ids).aggregate(
-        n=Count("pk"), sec=Sum("observed_seconds")
-    )
+    watched = [x.attention for x in confirmed if x.attention is not None]
+    tracked = sum(a.tracked_seconds for a in watched)
     return StudentProfile(
         lessons=lessons,
         weeks=sorted(weeks.values(), key=lambda w: w.start, reverse=True),
@@ -953,6 +1114,7 @@ def student_profile(student: Student) -> StudentProfile:
         present=sum(1 for x in confirmed if x.record.status == AttendanceRecord.Status.PRESENT),
         unconfirmed=len(lessons) - len(confirmed),
         coverage=sum(covs) / len(covs) if covs else None,
-        gaze_lessons=gaze["n"] or 0,
-        gaze_seconds=gaze["sec"] or 0.0,
+        gaze_lessons=len(watched),
+        gaze_seconds=tracked,
+        frontal_share=sum(a.frontal_seconds for a in watched) / tracked if tracked else None,
     )

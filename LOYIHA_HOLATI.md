@@ -14,8 +14,9 @@
 | Funksional talablar F-01 … F-17 | ✅ Hammasi amalga oshirilgan |
 | Lokal ishga tushirish (SQLite, kompyuter kamerasi) | ✅ Ishlaydi, tekshirilgan |
 | Haqiqiy yuzni tanish (YuNet + SFace) | ✅ Video va kompyuter kamerasida tekshirilgan |
-| Avtomatik testlar | ✅ 83 ta, hammasi o'tadi (11.12.2026) |
-| O'quvchi profili (F-18), qarash yozuvi (F-20), psixolog / sinf rahbari ruxsatlari (F-21) | ✅ Yozilgan, testlangan; real darsda sinalmagan |
+| Avtomatik testlar | ✅ 99 ta, hammasi o'tadi (11.12.2026) |
+| O'quvchi profili (F-18), psixolog / sinf rahbari ruxsatlari (F-21) | ✅ Yozilgan, testlangan; real darsda sinalmagan |
+| Darsdagi xatti-harakat (F-20): doskaga / yon tomonga / pastga / yuzi ko'rinmadi, vaqt chizig'i, kuzatuvchi bilan moslik | ✅ Yozilgan, testlangan; real darsda sinalmagan, «pastga» chegarasi pilotda kalibrlanadi |
 | Sinfdagi odam soni (yuz rasmisiz) | ✅ Yozilgan, testlangan; real darsda sinalmagan |
 | Kamera manzilini IP/login/paroldan yig'ish (Hikvision, Dahua, boshqa) | ✅ Yozilgan, testlangan; haqiqiy IP kamerada sinalmagan |
 | Docker Compose (PostgreSQL + HTTPS) | ⚠️ Fayllar tayyor, lekin build qilib **sinalmagan** |
@@ -59,7 +60,7 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 | `app/vision/hub.py` | Kamera markazi: bitta kameraga bitta ulanish (sessiya, jonli ko'rish, tekshiruv birga) |
 | `app/vision/preview.py` | Jonli ko'rish: worker ichidagi HTTP server, kadr faqat xotiradan, yuz ramkalari |
 | `app/vision/tracker.py` | Yuz kuzatuvchi: sinfdagi odam sonini (yuz rasmisiz) hisoblash |
-| `app/vision/gaze.py` | Har bir o'quvchi bo'yicha kamera tomonga qarash vaqtini yig'ish (F-20) |
+| `app/vision/attention.py` | Har bir o'quvchining dars davomidagi holati (doskaga / yon / pastga / yuzi ko'rinmadi), 10 s lik vaqt chizig'i, bosh egilishi uchun shaxsiy asos (F-20) |
 | `app/core/importer.py` | O'quvchilar ro'yxatini Excel (.xlsx) yoki CSV fayldan o'qish (faqat xotirada) |
 | `app/core/views/profiles.py` | O'quvchi profili, xatti-harakat roziligini berish/qaytarish (F-18, F-21) |
 | `app/static/js/camera-url.js` | Kamera formasida RTSP manzilni jonli yig'ish (`forms.build_rtsp_url` bilan bir xil qoida) |
@@ -92,7 +93,7 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 | F-16 | Rozilik ikki maqsad uchun alohida | ⚠️ | Davomat (yuzni tanish) uchun rozilik olib tashlangan (buyurtmachi qarori, 20.11.2026). Xatti-harakat tahlili (F-20) uchun rozilik 30.11.2026 da qaytarildi: profilda berish/qaytarish, audit bilan; qaytarilsa worker xotiradagi o'lchovni darhol tashlaydi |
 | F-17 | Kuzatuvchi shabloni | ✅ | CSV shablon → yuklash → ko'rinish oraliqlari bilan solishtirish |
 | F-18 | O'quvchi profili | ✅ | Qatnashish tarixi, haftalik trend; har bir ko'rish audit jurnaliga yoziladi |
-| F-20 | Qarash yozuvi | ✅ | Faqat xatti-harakat roziligi bor o'quvchi uchun (`StudentLessonStat`); profilda ko'rsatkich 2-bosqichda, kuzatuvchi yozuvi bilan tekshirilgandan keyin ochiladi |
+| F-20 | Darsdagi xatti-harakat | ✅ | Kamera tanigan **yoki** o'qituvchi «Keldi» degan o'quvchi kuzatiladi («Kelmadi» desa — yo'q), faqat xatti-harakat roziligi bilan. Har kadrda holat: doskaga qaragan, yon tomonga (burilish > chegara), pastga (5 nuqtadan egilish, o'quvchining o'z odatiy holatiga nisbatan), joyida lekin yuzi ko'rinmadi. Yoziladi (`StudentLessonStat`): har holat soniyalari, eng uzun uzluksiz doskaga qaramagan vaqt, 10 s lik vaqt chizig'i. «Darsdagi diqqat» sahifasi (`/sessiyalar/<id>/diqqat/`): sinf egri chizig'i daqiqama-daqiqa, o'quvchilar jadvali, kuzatuvchi belgilari (F-17) bilan moslik foizi. Faqat psixolog va sinf rahbari ko'radi, har ko'rish auditda; profilda dars va hafta bo'yicha «Doskaga qaragan» ulushi |
 | F-21 | Profillarga ruxsat | ✅ | Psixolog va sinf rahbari (o'z sinfi) |
 
 ### Nofunksional talablar
@@ -125,7 +126,7 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 
 | Sinov | Natija |
 |---|---|
-| Avtomatik testlar (`manage.py test`) | 83/83 o'tdi (11.12.2026; 30.11.2026 da 77 ta edi: +3 kamera manzil yig'uvchi, +3 «Yangi sessiya» sahifasi) |
+| Avtomatik testlar (`manage.py test`) | 99/99 o'tdi (11.12.2026; +16 darsdagi xatti-harakat: holatlar, vaqt chizig'i, egilish asosi, o'qituvchi belgisi, sahifa ruxsatlari, kuzatuvchi bilan moslik) |
 | Tanish tekshiruvi (30.11.2026) | Sinovda hech kim tanilmagan sababi: 15 o'quvchining 45 andozasi 2 ta rasm nusxasi edi, farq Δ = 0. Algoritm toza galereyada ikki kishini 0,88 / 0,87 ball bilan tanidi, galereyada yo'q odamni «Keldi» qilmadi |
 | Video fayl orqali to'liq zanjir: andoza → worker → davomat | 2 o'quvchi <1 s ichida tanildi (ball 0,91 / 0,93); kelmagan o'quvchi «Tekshirish kerak»da qoldi; yopilgandan keyin yozuvlar o'zgarmadi |
 | Andoza rad etilishi | Kichik yuz, 2 ta yuzli rasm, yuzsiz rasm — to'g'ri xabar bilan rad etildi |
@@ -185,6 +186,7 @@ Buyurtmachi tasdiqlaguncha shunday ishlaydi; hammasi o'zgartiriladi:
 | 30.11.2026 | Fokus o'quvchida: o'quvchi profili (qatnashish tarixi, haftalik trend), psixolog roli va sinf rahbari, qarash har bir roziligi bor o'quvchi uchun (`StudentLessonStat`), xatti-harakat roziligi (berish/qaytarish), bir xil rasmni rad etish va ogohlantirish. Migratsiya `0007` |
 | 10.12.2026 | Kamera formasi: «Ulanish rekvizitlari» bloki — kamera turi (Hikvision/HiWatch, Dahua/Imou, boshqa), IP, port, login, parol, kanal, oqim (asosiy/qo'shimcha); RTSP URL jonli yig'iladi, «Nusxa olish» tugmasi; JS o'chiq bo'lsa URL serverda yig'iladi. +3 ta test |
 | 11.12.2026 | O'qituvchi interfeysi: kirgandan keyin bosh sahifa (hozirgi dars yoki «Yangi sessiya» chaqiruvi, «Tasdiqlash kutilmoqda» ro'yxati, «Mening sinflarim» — kamera holati va tayyorligi bilan). Sessiya ochish chap menyudagi alohida «Yangi sessiya» sahifasiga ko'chirildi (`/sessiyalar/yangi/`): sinf kartalari (kamera holati, o'quvchilar va rasmlar soni, band yoki tayyor emasligi sababi), pilot rejimi izohi, sessiya qanday o'tishi. Menyu: «Darslar» → «Yangi sessiya», «Mening sessiyalarim». +3 ta test |
+| 11.12.2026 | Darsdagi xatti-harakat (F-20, 2-bosqich boshlanishi): `vision/attention.py` (`gaze.py` o'rniga), bosh egilishi (`estimate_pitch_ratio`), o'qituvchi «Keldi» degan o'quvchi ham kuzatiladi, «Darsdagi diqqat» sahifasi, profil va hisobotdan havola, parametr «Pastga qaragan: egilish nisbati farqi». Migratsiya `0008`. +16 ta test |
 | 11.12.2026 | Hujjat kod bilan solishtirildi: test soni (80), rollar (psixolog, sinf rahbari), xatti-harakat roziligi, Excel import, yangi modullar qo'shildi |
 
 ## 8. Keyingi qadamlar
@@ -200,4 +202,5 @@ Buyurtmachi tasdiqlaguncha shunday ishlaydi; hammasi o'zgartiriladi:
    - ota-ona rozilik shakli (huquqshunos bilan);
    - server joyi va apparat tavsifi.
 4. **Pilot:** kamida 2 hafta, «mustaqil yo'qlama» rejimida. Shu davrda FP/FN/kechikish chegaralari tasdiqlanadi, so'ng T, Δ, N kalibrlanadi.
-5. **2-bosqichga o'tish darvozasi:** kuzatish qamrovi (F-14) va kuzatuvchi ma'lumotlari (F-17) bo'yicha qaror qabul qilinadi.
+5. **Xatti-harakat ko'rsatkichini tekshirish (F-20):** pilot darslarida kuzatuvchi belgilari (F-17) yuklanadi; «Darsdagi diqqat» sahifasidagi moslik foizi bo'yicha «Pastga qaragan» chegarasi va «Kamera tomonga qaragan» burilishi kalibrlanadi.
+6. **2-bosqichga o'tish darvozasi:** kuzatish qamrovi (F-14) va kuzatuvchi ma'lumotlari (F-17) bo'yicha qaror qabul qilinadi.

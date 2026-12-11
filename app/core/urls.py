@@ -20,6 +20,7 @@ urlpatterns = [
     path("sessiyalar/<int:pk>/hisobot/", sessions.session_report, name="session_report"),
     path("sessiyalar/<int:pk>/hisobot.csv", sessions.session_report_csv, name="session_report_csv"),
     path("sessiyalar/<int:pk>/kuzatuv/", sessions.session_observations, name="session_observations"),
+    path("sessiyalar/<int:pk>/diqqat/", profiles.lesson_attention, name="lesson_attention"),
     path("yozuvlar/<int:pk>/belgi/", sessions.record_mark, name="record_mark"),
     # Oʻquvchi profili (psixolog, sinf rahbari; administrator — faqat davomat va rozilik)
     path("oquvchilar/", profiles.profile_list, name="profile_list"),

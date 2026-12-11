@@ -13,6 +13,7 @@
   </div>
   <div class="row">
     <a class="btn" href="{% url 'session_detail' s.pk %}">Davomat oynasi</a>
+    {% if can_attention %}<a class="btn" href="{% url 'lesson_attention' s.pk %}">Darsdagi diqqat</a>{% endif %}
     <a class="btn primary" href="{% url 'session_report_csv' s.pk %}">CSV yuklab olish</a>
     {% if user.is_admin and not s.is_live %}
     <form method="post" action="{% url 'sessions_delete' %}">{% csrf_token %}

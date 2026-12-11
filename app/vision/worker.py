@@ -29,8 +29,8 @@ from core.models import (
     VisibilityInterval,
 )
 
+from .attention import HIDDEN, AttentionAccumulator, PitchBaseline, classify
 from .engine import FaceEngine
-from .gaze import GazeAccumulator
 from .hub import CameraHub, FaceMark
 from .matcher import (
     RELIABLE,
@@ -43,6 +43,7 @@ from .matcher import (
     MatchParams,
     VisibilityTracker,
     decide_frame,
+    estimate_pitch_ratio,
     estimate_yaw_deg,
 )
 from .preview import PreviewServer
@@ -113,29 +114,14 @@ class SessionRunner(threading.Thread):
             if not s.is_live:
                 return
             self.camera_id = s.camera_id
-            self.class_id = s.school_class_id
             cfg = RecognitionSettings.get()
-            self.params = MatchParams.from_settings(cfg)
             self.max_fps = max(0.5, cfg.max_fps)
-            self.detect_max_width = cfg.detect_max_width
             services.set_session_status(self.session_id, Session.Status.CONNECTING)
             url = s.camera.rtsp_url
 
             # Sanash uchun past chegara; tanishga faqat det_score_threshold dan o'tgan yuzlar kiradi
-            self.det_score = cfg.det_score_threshold
             engine = FaceEngine(det_score_threshold=min(cfg.det_score_threshold, cfg.headcount_score_threshold))
-            self.frontal_max_yaw = cfg.frontal_max_yaw_deg
-            self.tracker = FaceTracker(hold_seconds=cfg.headcount_hold_seconds)
-            self.headcount = HeadcountSampler()
-            self.gaze = GazeAccumulator()
-            self.gallery = self._load_gallery()
-            self.confirm = ConfirmationTracker(self.params.confirm_frames, self.params.confirm_window_seconds,
-                                               CONFIRM_MIN_GAP_SECONDS)
-            # Qayta ishga tushganda (worker restart) avval tasdiqlanganlar qayta hisoblanmaydi
-            self.confirm.confirmed |= set(
-                s.records.filter(camera_status="recognized").values_list("student_id", flat=True)
-            )
-            self.visibility = VisibilityTracker(self.params.visibility_gap_seconds)
+            self.setup(s, cfg)
 
             self.hub.reconnect_max = cfg.reconnect_max_seconds
             entry = self.entry = self.hub.acquire(self.camera_id, url, self.hub_key, listener=self)
@@ -165,7 +151,7 @@ class SessionRunner(threading.Thread):
                     next_flush = now_m + INTERVAL_FLUSH_SECONDS
                     self.visibility.expire(timezone.now())
                     self._flush_intervals()
-                    self._flush_gaze()
+                    self._flush_attention()
                 if now_m >= next_count:
                     next_count = now_m + HEADCOUNT_SECONDS
                     self._flush_headcount()
@@ -193,8 +179,8 @@ class SessionRunner(threading.Thread):
                 if hasattr(self, "visibility"):
                     self.visibility.close_all()
                     self._flush_intervals()
-                if hasattr(self, "gaze"):
-                    self._flush_gaze()
+                if hasattr(self, "attention"):
+                    self._flush_attention()
                 if hasattr(self, "headcount"):
                     self._flush_headcount()
                 self._heartbeat(final=True)
@@ -204,13 +190,40 @@ class SessionRunner(threading.Thread):
             connections.close_all()
             log.info("session %s: runner stopped", self.session_id)
 
+    def setup(self, s: Session, cfg: RecognitionSettings):
+        """Tahlil holatini tayyorlaydi (kamerasiz — testlarda ham shu ishlatiladi)."""
+        self.class_id = s.school_class_id
+        self.params = MatchParams.from_settings(cfg)
+        self.detect_max_width = cfg.detect_max_width
+        self.det_score = cfg.det_score_threshold
+        self.frontal_max_yaw = cfg.frontal_max_yaw_deg
+        self.head_down_delta = cfg.head_down_delta
+        self.tracker = FaceTracker(hold_seconds=cfg.headcount_hold_seconds)
+        self.headcount = HeadcountSampler()
+        self.attention = AttentionAccumulator(origin=s.started_at.timestamp())
+        self.pitch = PitchBaseline()
+        self.confirm = ConfirmationTracker(self.params.confirm_frames, self.params.confirm_window_seconds,
+                                           CONFIRM_MIN_GAP_SECONDS)
+        # Qayta ishga tushganda (worker restart) avval tasdiqlanganlar qayta hisoblanmaydi
+        self.confirm.confirmed |= set(
+            s.records.filter(camera_status="recognized").values_list("student_id", flat=True)
+        )
+        self.visibility = VisibilityTracker(self.params.visibility_gap_seconds)
+        self.gallery = self._load_gallery()
+
     def _load_gallery(self) -> Gallery:
         ids, vecs = services.load_gallery_rows(self.class_id)
-        # F-20: qarash faqat xatti-harakat tahliliga roziligi bor oʻquvchi uchun yigʻiladi
-        self.gaze_allowed = services.behavior_consented_ids(self.class_id)
-        self.gaze.retain(self.gaze_allowed)
+        # F-20: xatti-harakat faqat roziligi bor oʻquvchi uchun yigʻiladi; oʻqituvchi belgisi ham shu yerda yangilanadi
+        self.consented = services.behavior_consented_ids(self.class_id)
+        self._refresh_watch()
         self.names = dict(Student.objects.filter(school_class_id=self.class_id).values_list("id", "full_name"))
         return Gallery(ids, vecs)
+
+    def _refresh_watch(self):
+        self._watch_confirmed = len(self.confirm.confirmed)
+        self.watch = services.behavior_watch_ids(self.session_id, self.consented, self.confirm.confirmed)
+        self.attention.retain(self.watch)
+        self.pitch.retain(self.consented)
 
     def _process(self, engine: FaceEngine, frame: np.ndarray, frame_time):
         faces = engine.detect(frame, self.detect_max_width)
@@ -280,11 +293,31 @@ class SessionRunner(threading.Thread):
         for tr in tracks:
             if tr.student_id in self.confirm.confirmed:
                 self.visibility.observe(tr.student_id, frame_time)
-        # F-20: juda kichik yuzda tayanch nuqtalar ishonchsiz — bosh yoʻnalishi hisoblanmaydi
+        self._observe_behavior(tracks, faces, t)
+
+    def _observe_behavior(self, tracks, faces, t):
+        """F-20: kamera tanigan yoki oʻqituvchi «Keldi» degan (va roziligi bor) oʻquvchi qayoqqa qaragani."""
+        if len(self.confirm.confirmed) != self._watch_confirmed:
+            self._refresh_watch()  # yangi tasdiqlangan oʻquvchi — 10 s kutmasdan kuzatiladi
+        seen = set()
         for tr, row in zip(tracks, faces):
-            if (tr.student_id in self.gaze_allowed and tr.student_id in self.confirm.confirmed
-                    and min(row[2], row[3]) >= p.min_face_px):
-                self.gaze.observe(tr.student_id, tr.frontal, t)
+            sid = tr.student_id
+            # Juda kichik yuzda tayanch nuqtalar ishonchsiz — bosh yoʻnalishi hisoblanmaydi
+            if sid not in self.watch or min(row[2], row[3]) < self.params.min_face_px:
+                continue
+            seen.add(sid)
+            landmarks = row[4:14]
+            yaw = estimate_yaw_deg(landmarks)
+            ratio = estimate_pitch_ratio(landmarks)
+            if yaw <= self.frontal_max_yaw:
+                self.pitch.add(sid, ratio)
+            state = classify(yaw, ratio, self.pitch.baseline(sid), self.frontal_max_yaw, self.head_down_delta)
+            self.attention.observe(sid, state, t)
+        # Kuzatuvchi yuzni hozir koʻrmayapti, lekin oʻquvchi joyida deb hisoblanmoqda (boshini eggan/oʻgirilgan)
+        for tr in self.tracker.present(t):
+            if tr.student_id in self.watch and tr.student_id not in seen and tr.last_seen < t:
+                seen.add(tr.student_id)
+                self.attention.observe(tr.student_id, HIDDEN, t)
 
     def _mark(self, tr, row) -> FaceMark:
         """Jonli ko'rish uchun yuz belgisi (faqat xotirada)."""
@@ -313,8 +346,8 @@ class SessionRunner(threading.Thread):
         )
         Session.objects.filter(pk=self.session_id).update(people_now=w.people, frontal_now=w.frontal)
 
-    def _flush_gaze(self):
-        services.record_gaze(self.session_id, self.gaze.flush())
+    def _flush_attention(self):
+        services.record_attention(self.session_id, self.attention.flush(timezone.now().timestamp()))
 
     def _flush_intervals(self):
         for iv in self.visibility.pending():

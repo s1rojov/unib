@@ -828,3 +828,30 @@ tbody tr.is-live td:first-child input { opacity: .35; }
 .how-list { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 14px; color: var(--text-2); line-height: 1.5; }
 .how-list b { color: var(--text); }
 @media (max-width: 1100px) { .start-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* ===== Darsdagi diqqat (F-20) — holat ranglari tekshirilgan (CVD, ikki rejim) ===== */
+:root { --st-F: #257de0; --st-A: #f47230; --st-D: #00b894; --st-H: #f2a600; }
+@media (prefers-color-scheme: dark) { :root { --st-F: #338ced; --st-A: #e76624; --st-D: #00a888; --st-H: #d28e05; } }
+.s-F { background: var(--st-F); }
+.s-A { background: var(--st-A); }
+.s-D { background: var(--st-D); }
+.s-H { background: var(--st-H); }
+.s-none { background: var(--track); }
+.att-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--text); }
+.att-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.att-stack { display: flex; gap: 2px; height: 6px; margin-top: 6px; min-width: 120px; max-width: 220px; }
+.att-stack i { display: block; height: 100%; border-radius: 2px; }
+.att-stack i[style="width:0%"] { display: none; }
+.att-strip { display: flex; gap: 2px; min-width: 240px; }
+.att-strip span { flex: 1 1 0; min-width: 3px; height: 18px; border-radius: 3px; outline-offset: 1px; }
+.att-tl-col { width: 40%; }
+.att-curve { display: flex; align-items: flex-end; gap: 2px; height: 160px; margin-top: 16px;
+  border-bottom: 1px solid var(--border); background: linear-gradient(var(--border-soft) 1px, transparent 1px) 0 0 / 100% 25%; }
+.att-col { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; }
+.att-col i { display: block; width: 100%; background: var(--st-F); border-radius: 4px 4px 0 0; min-height: 0; }
+.att-col:hover i, .att-col:focus i, .att-strip span:hover, .att-strip span:focus { filter: brightness(1.15); outline: 2px solid var(--text); }
+.att-axis { display: flex; justify-content: space-between; margin-top: 4px; }
+.att-focus td { background: var(--primary-soft); }
+.att-tip { position: absolute; z-index: 50; pointer-events: none; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: var(--shadow-lg); white-space: nowrap; }
+@media (forced-colors: active) { .att-strip span, .att-stack i, .att-col i { forced-color-adjust: none; } }

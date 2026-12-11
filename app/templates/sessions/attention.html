@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block title %}Darsdagi diqqat #{{ s.pk }}{% endblock %}
+{% block topbar_title %}Darsdagi diqqat{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{% url 'profile_list' %}">Oʻquvchilar</a> / dars #{{ s.pk }} / diqqat</p>
+    <h1>Darsdagi diqqat — {{ s.school_class }}</h1>
+    <p class="muted">{{ s.room }} · {{ s.teacher.display_name }} · {{ s.started_at|date:"d.m.Y" }}, {{ s.started_at|date:"H:i" }}–{{ s.ended_at|date:"H:i"|default:"…" }}
+      · <span class="badge {% if s.status == 'confirmed' %}ok{% else %}warn{% endif %}">{{ s.status_label }}</span></p>
+  </div>
+</div>
+
+<div class="banner warn">Bu <b>boshning taxminiy yoʻnalishi</b>, diqqatning oʻzi emas. «Pastga» — daftarga yozish ham boʻlishi mumkin;
+«Yuzi koʻrinmadi» — kimdir toʻsib qolgani ham. Xulosani faqat oʻqituvchi va psixolog kuzatuvi bilan birga chiqaring.
+{% if not att.agreement %}Kuzatuvchi belgilari yuklanmagan — koʻrsatkich bu dars uchun tekshirilmagan.{% endif %}</div>
+
+<div class="stats">
+  <div class="stat"><div class="v">{{ att.frontal_share|pct }}</div><div class="l">Doskaga qaragan (sinf boʻyicha, kuzatilgan vaqtdan)</div></div>
+  <div class="stat"><div class="v">{{ att.rows|length }}</div><div class="l">Kuzatilgan oʻquvchi</div></div>
+  <div class="stat {% if att.no_data %}warn{% endif %}"><div class="v">{{ att.no_data }}</div><div class="l">Roziligi bor, lekin kamera yuzini bogʻlay olmadi</div></div>
+  <div class="stat"><div class="v">{{ att.no_consent }}</div><div class="l">Darsda boʻlgan, roziligi yoʻq (yigʻilmaydi)</div></div>
+</div>
+
+{% if att.rows %}
+<div class="card">
+  <div class="card-head" style="padding:0;border:0"><h2 style="margin:0">Sinf boʻyicha, daqiqama-daqiqa</h2><span class="muted">kuzatilgan oʻquvchilarning doskaga qaragan ulushi</span></div>
+  <div class="att-curve" role="img" aria-label="Har daqiqada doskaga qaragan oʻquvchilar ulushi">
+    {% for m in att.curve %}<span class="att-col" tabindex="0" data-tip="{{ m.start|date:'H:i' }} — {% if m.share is None %}kuzatilmagan{% else %}{{ m.share|pct }} doskaga qaragan, {{ m.students }} oʻquvchi{% endif %}"><i style="height:{{ m.share|pct_width }}%"></i></span>{% endfor %}
+  </div>
+  <div class="att-axis muted small"><span>{{ s.started_at|date:"H:i" }}</span><span>{% if s.ended_at %}{{ s.ended_at|date:"H:i" }}{% else %}hozir{% endif %}</span></div>
+</div>
+
+<div class="card flush">
+  <div class="card-head"><h2>Oʻquvchilar</h2>
+    <div class="att-legend">{% for k, label in states %}<span><i class="s-{% if k == '.' %}none{% else %}{{ k }}{% endif %}"></i>{{ label }}</span>{% endfor %}</div>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Oʻquvchi</th><th>Kuzatildi</th><th>Doskaga</th><th>Yon tomonga</th><th>Pastga</th><th>Yuzi koʻrinmadi</th>
+      <th class="hide-sm" title="Eng uzun uzluksiz doskaga qaramagan vaqt">Eng uzun chalgʻish</th><th class="att-tl-col">Dars davomida (har katak — 1 daqiqa)</th></tr></thead>
+    <tbody>{% for r in att.rows %}
+    <tr{% if focus == r.student.pk|stringformat:"s" %} class="att-focus" id="focus"{% endif %}>
+      <td><a href="{% url 'student_profile' r.student.pk %}">{{ r.student.full_name }}</a>
+        <div class="att-stack" aria-hidden="true">
+          <i class="s-F" style="width:{{ r.stat.frontal_share|pct_width }}%"></i><i class="s-A" style="width:{{ r.stat.away_share|pct_width }}%"></i><i class="s-D" style="width:{{ r.stat.down_share|pct_width }}%"></i><i class="s-H" style="width:{{ r.stat.hidden_share|pct_width }}%"></i>
+        </div></td>
+      <td class="num">{{ r.stat.tracked_seconds|seconds }}</td>
+      <td class="num"><b>{{ r.stat.frontal_share|pct }}</b></td>
+      <td class="num">{{ r.stat.away_share|pct }}</td>
+      <td class="num">{{ r.stat.down_share|pct }}</td>
+      <td class="num">{{ r.stat.hidden_share|pct }}</td>
+      <td class="num hide-sm">{{ r.stat.longest_off_seconds|seconds }}</td>
+      <td class="att-tl-col"><div class="att-strip">{% for c in r.minutes %}<span class="s-{% if c.state == '.' %}none{% else %}{{ c.state }}{% endif %}" tabindex="0"
+        data-tip="{{ c.start|date:'H:i' }} — {{ c.label }}{% if c.observed %} ({{ c.frontal }}/{{ c.observed }} × 10 s doskaga){% endif %}"></span>{% endfor %}</div></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% else %}
+<div class="card"><p class="muted" style="margin:0">Bu darsda hech kimning qarash yoʻnalishi yozilmagan. Yigʻish uchun oʻquvchida xatti-harakat roziligi
+boʻlishi, yuz rasmi biriktirilgan boʻlishi va kamera uni tanishi (yoki oʻqituvchi «Keldi» deb belgilashi) kerak.</p></div>
+{% endif %}
+
+<h2>Kuzatuvchi bilan solishtirish</h2>
+<div class="card">
+{% if att.agreement %}
+  {% with a=att.agreement %}
+  <p><b>{{ a.ratio|pct }}</b> mos keldi — {{ a.measured }} ta belgidan {{ a.agree }} tasi
+    {% if a.total > a.measured %}<span class="muted">({{ a.total }} ta belgidan {{ a.measured }} tasi vaqtida kamera kuzatgan)</span>{% endif %}</p>
+  <div class="table-wrap"><table><thead><tr><th>Kuzatuvchi belgisi</th><th>Belgilar</th><th>Mos keldi</th></tr></thead><tbody>
+  {% for e in a.events %}<tr><td>{{ e.label }}</td><td class="num">{{ e.measured }}</td><td class="num">{{ e.agree }} ({{ e.ratio|pct }})</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="muted small" style="margin-bottom:0">Belgi vaqtidan ±5 s ichidagi kamera holati olinadi. «Doskaga qaradi» ↔ doskaga; «Boshini partaga qoʻydi» ↔ pastga yoki yuzi koʻrinmadi;
+    «Chalgʻidi» ↔ doskaga qaramagan har qanday holat.</p>
+  {% endwith %}
+{% else %}
+  <p class="muted" style="margin:0">Kuzatuvchi belgilari yoʻq. Koʻrsatkichni tekshirish uchun dars oʻqituvchisi yoki administrator «Kuzatuvchi belgilari» sahifasidan
+  CSV yuklaydi (F-17); shunda bu yerda kamera bilan moslik foizi chiqadi.</p>
+{% endif %}
+</div>
+<div class="att-tip" id="att-tip" hidden></div>
+<script src="{% static 'js/attention.js' %}" defer></script>
+{% endblock %}
