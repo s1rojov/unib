@@ -775,3 +775,56 @@ tbody tr.is-live td:first-child input { opacity: .35; }
   position: absolute; top: 0; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
   border-radius: 10px; padding: 8px 10px; font-size: 13px; box-shadow: var(--shadow-lg); white-space: nowrap;
 }
+
+/* ===== O'qituvchi: bosh sahifa va «Yangi sessiya» ===== */
+.now-card {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 18px 22px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  border-left: 4px solid var(--ok-dot);
+}
+.now-card.idle { border-left-color: var(--primary); }
+.now-ic {
+  width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex: none;
+  background: var(--primary-soft); color: var(--primary);
+}
+.now-ic .ic { width: 22px; height: 22px; }
+.now-ic.ok { background: var(--ok-bg); color: var(--ok); }
+.now-ic.warn { background: var(--warn-bg); color: var(--warn-ic); }
+.now-ic.bad { background: var(--bad-bg); color: var(--bad); }
+.now-main { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.now-main b { font-size: 17px; font-weight: 700; }
+.now-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.now-card .btn { min-height: 44px; padding: 0 18px; }
+
+.start-layout { grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); }
+.start-layout > .card { margin-bottom: 0; }
+.step-no {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: var(--primary-soft); color: var(--primary); font-size: 13px; font-weight: 700;
+}
+.pick-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.pick {
+  position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; cursor: pointer;
+  border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+  transition: border-color .12s, box-shadow .12s, background .12s;
+}
+.pick:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+.pick input { position: absolute; opacity: 0; pointer-events: none; }
+.pick:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent); }
+.pick:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.pick.disabled { cursor: not-allowed; background: var(--surface-2); }
+.pick.disabled:hover { border-color: var(--border); }
+.pick.disabled .pick-top b, .pick.disabled .pick-sub { opacity: .6; }
+.pick-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pick-top b { font-size: 16px; font-weight: 700; }
+.pick-sub { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+.pick-sub .ic { width: 15px; height: 15px; color: var(--muted); flex: none; }
+.pick-problem { font-size: 12.5px; font-weight: 600; color: var(--bad); }
+.pick-problem a { color: inherit; text-decoration: underline; }
+.pick-note { font-size: 12.5px; color: var(--warn); }
+.check-row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.check-row input { margin-top: 3px; flex: none; }
+.check-row > span { display: flex; flex-direction: column; gap: 2px; }
+.how-list { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 14px; color: var(--text-2); line-height: 1.5; }
+.how-list b { color: var(--text); }
+@media (max-width: 1100px) { .start-layout { grid-template-columns: minmax(0, 1fr); } }

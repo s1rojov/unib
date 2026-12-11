@@ -1,6 +1,6 @@
 # Loyiha holati — Yuzni tanish orqali sinf davomati (MVP)
 
-**Sana:** 20.11.2026
+**Sana:** 11.12.2026 (hujjat kod bilan solishtirilib yangilandi)
 **Bosqich:** 1-bosqich (MVP: davomat). Kod yozilgan va lokal sinovdan o'tgan. Pilot hali o'tkazilmagan.
 **Asos:** «Texnik topshiriq: Yuzni tanish orqali sinf davomati (MVP)» (12 bet).
 **Ishga tushirish:** `ishga_tushirish.bat` — bitta buyruq bilan, kompyuter kamerasi bilan; batafsil: [LOKAL_ISHGA_TUSHIRISH.md](LOKAL_ISHGA_TUSHIRISH.md). Docker bo'yicha: [README.md](README.md).
@@ -14,8 +14,10 @@
 | Funksional talablar F-01 … F-17 | ✅ Hammasi amalga oshirilgan |
 | Lokal ishga tushirish (SQLite, kompyuter kamerasi) | ✅ Ishlaydi, tekshirilgan |
 | Haqiqiy yuzni tanish (YuNet + SFace) | ✅ Video va kompyuter kamerasida tekshirilgan |
-| Avtomatik testlar | ✅ 77 ta, hammasi o'tadi |
-| O'quvchi profili (F-18), qarash yozuvi (F-20) | ✅ Yozilgan, testlangan; real darsda sinalmagan |
+| Avtomatik testlar | ✅ 83 ta, hammasi o'tadi (11.12.2026) |
+| O'quvchi profili (F-18), qarash yozuvi (F-20), psixolog / sinf rahbari ruxsatlari (F-21) | ✅ Yozilgan, testlangan; real darsda sinalmagan |
+| Sinfdagi odam soni (yuz rasmisiz) | ✅ Yozilgan, testlangan; real darsda sinalmagan |
+| Kamera manzilini IP/login/paroldan yig'ish (Hikvision, Dahua, boshqa) | ✅ Yozilgan, testlangan; haqiqiy IP kamerada sinalmagan |
 | Docker Compose (PostgreSQL + HTTPS) | ⚠️ Fayllar tayyor, lekin build qilib **sinalmagan** |
 | Haqiqiy RTSP IP kamera, real sinf | ⏳ Sinalmagan (pilot vazifasi) |
 | Chegaralarni kalibrlash (T, Δ, N, yuz o'lchami) | ⏳ Pilotda |
@@ -56,6 +58,11 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 | `app/vision/worker.py` | Tahlil jarayoni: sessiyalarni kuzatish, tanish, natijani yozish |
 | `app/vision/hub.py` | Kamera markazi: bitta kameraga bitta ulanish (sessiya, jonli ko'rish, tekshiruv birga) |
 | `app/vision/preview.py` | Jonli ko'rish: worker ichidagi HTTP server, kadr faqat xotiradan, yuz ramkalari |
+| `app/vision/tracker.py` | Yuz kuzatuvchi: sinfdagi odam sonini (yuz rasmisiz) hisoblash |
+| `app/vision/gaze.py` | Har bir o'quvchi bo'yicha kamera tomonga qarash vaqtini yig'ish (F-20) |
+| `app/core/importer.py` | O'quvchilar ro'yxatini Excel (.xlsx) yoki CSV fayldan o'qish (faqat xotirada) |
+| `app/core/views/profiles.py` | O'quvchi profili, xatti-harakat roziligini berish/qaytarish (F-18, F-21) |
+| `app/static/js/camera-url.js` | Kamera formasida RTSP manzilni jonli yig'ish (`forms.build_rtsp_url` bilan bir xil qoida) |
 | `app/core/views/crud.py` | O'zimizning boshqaruv paneli: ma'lumotnomalar uchun umumiy CRUD kontroller (model → forma → shablon) |
 | `app/core/views/cameras.py` | Kameralar nazorati sahifasi va jonli kadr proksisi (ruxsat + audit) |
 | `app/templates/`, `app/static/` | O'zbekcha interfeys (lotin), tashqi CDN'siz |
@@ -67,7 +74,7 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 
 | ID | Talab | Holat | Izoh |
 |---|---|---|---|
-| F-01 | Xona, kamera, sinf, o'quvchi boshqaruvi | ✅ | O'zimizning «Boshqaruv» paneli; tartib: Sinflar → O'quvchilar (familiya, ism, otasining ismi, sinf; ID avtomatik; CSV import) → Yuz rasmlari |
+| F-01 | Xona, kamera, sinf, o'quvchi boshqaruvi | ✅ | O'zimizning «Boshqaruv» paneli; tartib: Sinflar → O'quvchilar (familiya, ism, otasining ismi, sinf; ID avtomatik; Excel (.xlsx) yoki CSV import) → Yuz rasmlari. Kamera qo'shishda RTSP manzil IP, port, login, parol, kanal va oqimdan avtomatik yig'iladi (Hikvision/HiWatch, Dahua/Imou yoki qo'lda yo'l); JS o'chiq bo'lsa server yig'adi |
 | F-02 | Sifatli namunalardan andoza | ✅ | Bitta yuz, min. o'lcham, xiralik, burilish tekshiriladi; fayl yuklash **yoki brauzerda kameradan suratga olish** |
 | F-03 | Sessiya, kameraga avtomatik ulanish, 1 kamera = 1 faol sessiya | ✅ | Cheklov bazada (qisman unikal indeks) |
 | F-04 | Faqat sinf andozalari, bir nechta kadrda tasdiq | ✅ | Qoida: sifat + T + Δ + N kadr / vaqt oynasi |
@@ -79,11 +86,14 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 | F-10 | Rozilik qaytarilsa andoza darhol o'chadi | ⚠️ | Buyurtmachi qarori bilan rozilik olib tashlandi. Rasm o'chirilsa o'quvchi jonli sessiyada ham ≤10 s ichida tanishdan chiqadi |
 | F-11 | Audit jurnali | ✅ | Barcha qo'lda o'zgarishlar; tasdiqdan keyingilari alohida belgilanadi |
 | F-12 | Hisobot 4 ta son bilan + CSV | ✅ | CSV Excel uchun (UTF-8 BOM, `;`) |
-| F-13 | Login/parol, rollar | ✅ | Administrator / O'qituvchi; biriktiruv har so'rovda server tomonda tekshiriladi |
+| F-13 | Login/parol, rollar | ✅ | Administrator / O'qituvchi / Psixolog; sinfga sinf rahbari biriktiriladi. Biriktiruv har so'rovda server tomonda tekshiriladi |
 | F-14 | Ko'rinish xronologiyasi | ✅ | O'quvchi hisoblangandan keyin ham kuzatiladi; hisobotda qamrov % |
 | F-15 | Kamera o'rnatish tekshiruvi | ✅ | «Kameralar nazorati»: jonli tasvir + yuz ramkalari (o'lcham/sifat), statistikani saqlash; kadr saqlanmaydi |
-| F-16 | Rozilik ikki maqsad uchun alohida | ⚠️ | Olib tashlangan (buyurtmachi qarori, 20.11.2026) |
+| F-16 | Rozilik ikki maqsad uchun alohida | ⚠️ | Davomat (yuzni tanish) uchun rozilik olib tashlangan (buyurtmachi qarori, 20.11.2026). Xatti-harakat tahlili (F-20) uchun rozilik 30.11.2026 da qaytarildi: profilda berish/qaytarish, audit bilan; qaytarilsa worker xotiradagi o'lchovni darhol tashlaydi |
 | F-17 | Kuzatuvchi shabloni | ✅ | CSV shablon → yuklash → ko'rinish oraliqlari bilan solishtirish |
+| F-18 | O'quvchi profili | ✅ | Qatnashish tarixi, haftalik trend; har bir ko'rish audit jurnaliga yoziladi |
+| F-20 | Qarash yozuvi | ✅ | Faqat xatti-harakat roziligi bor o'quvchi uchun (`StudentLessonStat`); profilda ko'rsatkich 2-bosqichda, kuzatuvchi yozuvi bilan tekshirilgandan keyin ochiladi |
+| F-21 | Profillarga ruxsat | ✅ | Psixolog va sinf rahbari (o'z sinfi) |
 
 ### Nofunksional talablar
 
@@ -115,7 +125,7 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 
 | Sinov | Natija |
 |---|---|
-| Avtomatik testlar (`manage.py test`) | 77/77 o'tdi (30.11.2026) |
+| Avtomatik testlar (`manage.py test`) | 83/83 o'tdi (11.12.2026; 30.11.2026 da 77 ta edi: +3 kamera manzil yig'uvchi, +3 «Yangi sessiya» sahifasi) |
 | Tanish tekshiruvi (30.11.2026) | Sinovda hech kim tanilmagan sababi: 15 o'quvchining 45 andozasi 2 ta rasm nusxasi edi, farq Δ = 0. Algoritm toza galereyada ikki kishini 0,88 / 0,87 ball bilan tanidi, galereyada yo'q odamni «Keldi» qilmadi |
 | Video fayl orqali to'liq zanjir: andoza → worker → davomat | 2 o'quvchi <1 s ichida tanildi (ball 0,91 / 0,93); kelmagan o'quvchi «Tekshirish kerak»da qoldi; yopilgandan keyin yozuvlar o'zgarmadi |
 | Andoza rad etilishi | Kichik yuz, 2 ta yuzli rasm, yuzsiz rasm — to'g'ri xabar bilan rad etildi |
@@ -137,7 +147,7 @@ Buyurtmachi tasdiqlaguncha shunday ishlaydi; hammasi o'zgartiriladi:
   - jonli tahlil: min. yuz 40 px, tiniqlik ≥ 25, burilish ≤ 40°;
   - andoza: min. yuz 80 px, tiniqlik ≥ 60, burilish ≤ 35°, 3–10 ta namuna;
   - sessiya ≤ 120 daqiqa.
-- **Rozilik talab qilinmaydi** (buyurtmachi qarori, 20.11.2026): rasmi bor o'quvchi kamera bilan taniladi. Bu TZ 5-bo'limi (ota-ona roziligi) va F-10/F-16 dan chetlanish — huquqiy jihati buyurtmachi zimmasida. Ota-ona roziligi qog'ozda tashkiliy tarzda olinishi tavsiya etiladi.
+- **Davomat uchun rozilik talab qilinmaydi** (buyurtmachi qarori, 20.11.2026): rasmi bor o'quvchi kamera bilan taniladi. Qarash yozuvi (F-20) esa faqat xatti-harakat roziligi bor o'quvchilar uchun yig'iladi. Bu TZ 5-bo'limi (ota-ona roziligi) va F-10/F-16 dan chetlanish — huquqiy jihati buyurtmachi zimmasida. Ota-ona roziligi qog'ozda tashkiliy tarzda olinishi tavsiya etiladi.
 - Liveness (telefondagi rasmga qarshi himoya) yo'q. Bu qayd etilgan xavf; asosiy himoya — o'qituvchi tasdig'i.
 
 ---
@@ -173,6 +183,9 @@ Buyurtmachi tasdiqlaguncha shunday ishlaydi; hammasi o'zgartiriladi:
 | 20.11.2026 | Chiroyli tanlash ro'yxatlari (qidiruv, klaviatura). Administrator uchun «Sessiyalar» bo'limi: filtrlar (holat, sinf, o'qituvchi, sana), bir nechtasini tanlab o'chirish, tasdiqlash sahifasi; davom etayotgan sessiya o'chirilmaydi; o'chirish audit jurnaliga yoziladi, eski audit yozuvlari saqlanadi |
 | 30.11.2026 | Sinfdagi odam soni (yuz rasmisiz): yuz kuzatuvchi (`vision/tracker.py`), `HeadcountSample`, jonli oynada va hisobotda odam soni, vaqt grafigi, kamera tomonga qaraganlar ulushi. Hisobot qayta qurildi. Tanish tezlashtirildi va chegaralar xavfsizroq qilindi (migratsiyalar `0004`–`0006`) |
 | 30.11.2026 | Fokus o'quvchida: o'quvchi profili (qatnashish tarixi, haftalik trend), psixolog roli va sinf rahbari, qarash har bir roziligi bor o'quvchi uchun (`StudentLessonStat`), xatti-harakat roziligi (berish/qaytarish), bir xil rasmni rad etish va ogohlantirish. Migratsiya `0007` |
+| 10.12.2026 | Kamera formasi: «Ulanish rekvizitlari» bloki — kamera turi (Hikvision/HiWatch, Dahua/Imou, boshqa), IP, port, login, parol, kanal, oqim (asosiy/qo'shimcha); RTSP URL jonli yig'iladi, «Nusxa olish» tugmasi; JS o'chiq bo'lsa URL serverda yig'iladi. +3 ta test |
+| 11.12.2026 | O'qituvchi interfeysi: kirgandan keyin bosh sahifa (hozirgi dars yoki «Yangi sessiya» chaqiruvi, «Tasdiqlash kutilmoqda» ro'yxati, «Mening sinflarim» — kamera holati va tayyorligi bilan). Sessiya ochish chap menyudagi alohida «Yangi sessiya» sahifasiga ko'chirildi (`/sessiyalar/yangi/`): sinf kartalari (kamera holati, o'quvchilar va rasmlar soni, band yoki tayyor emasligi sababi), pilot rejimi izohi, sessiya qanday o'tishi. Menyu: «Darslar» → «Yangi sessiya», «Mening sessiyalarim». +3 ta test |
+| 11.12.2026 | Hujjat kod bilan solishtirildi: test soni (80), rollar (psixolog, sinf rahbari), xatti-harakat roziligi, Excel import, yangi modullar qo'shildi |
 
 ## 8. Keyingi qadamlar
 

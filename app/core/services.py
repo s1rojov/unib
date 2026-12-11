@@ -136,6 +136,63 @@ def start_session(teacher: User, assignment: TeacherAssignment, pilot_blind: boo
     return session
 
 
+@dataclass
+class StartOption:
+    """«Yangi sessiya» sahifasi uchun bitta biriktiruv: sinf, xona va ishga tayyorligi."""
+
+    assignment: TeacherAssignment
+    camera: Camera | None
+    students: int
+    with_photos: int
+    live_session: Session | None  # shu kamerada davom etayotgan sessiya
+    problem: str  # bo'sh bo'lsa — boshlash mumkin
+
+    @property
+    def ready(self) -> bool:
+        return not self.problem
+
+    @property
+    def own_live(self) -> bool:
+        return bool(self.live_session and self.live_session.teacher_id == self.assignment.teacher_id)
+
+
+def start_options(teacher: User) -> list[StartOption]:
+    """O'qituvchining biriktiruvlari: kamera holati, o'quvchilar va rasmlar soni, boshlash mumkinmi."""
+    assignments = list(
+        TeacherAssignment.objects.filter(teacher=teacher)
+        .select_related("school_class", "room")
+        .order_by("school_class__name", "room__name")
+    )
+    class_ids = {a.school_class_id for a in assignments}
+    students = dict(
+        Student.objects.filter(school_class_id__in=class_ids, is_active=True)
+        .values("school_class_id").annotate(n=Count("id")).values_list("school_class_id", "n")
+    )
+    with_photos = dict(
+        Student.objects.filter(school_class_id__in=class_ids, is_active=True, templates__isnull=False)
+        .values("school_class_id").annotate(n=Count("id", distinct=True)).values_list("school_class_id", "n")
+    )
+    live = {
+        s.camera_id: s
+        for s in Session.objects.filter(status__in=Session.LIVE).select_related("school_class", "teacher")
+    }
+    out = []
+    for a in assignments:
+        cam = a.room.active_camera()
+        live_s = live.get(cam.pk) if cam else None
+        if cam is None:
+            problem = "Xonaga faol kamera biriktirilmagan"
+        elif not cam.rtsp_url_encrypted:
+            problem = "Kamera manzili kiritilmagan"
+        elif live_s is not None:
+            problem = "Kamera band: shu xonada dars davom etyapti"
+        else:
+            problem = ""
+        out.append(StartOption(a, cam, students.get(a.school_class_id, 0), with_photos.get(a.school_class_id, 0),
+                               live_s, problem))
+    return out
+
+
 def delete_sessions(user: User, session_ids) -> tuple[int, int]:
     """Sessiyalarni butunlay o'chirish (faqat administrator).
 

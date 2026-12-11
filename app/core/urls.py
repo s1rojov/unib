@@ -9,7 +9,7 @@ urlpatterns = [
     path("chiqish/", auth_views.LogoutView.as_view(), name="logout"),
     # Sessiyalar (o'qituvchi)
     path("sessiyalar/", sessions.session_list, name="session_list"),
-    path("sessiyalar/boshlash/", sessions.session_start, name="session_start"),
+    path("sessiyalar/yangi/", sessions.session_new, name="session_new"),
     path("sessiyalar/<int:pk>/", sessions.session_detail, name="session_detail"),
     path("sessiyalar/<int:pk>/holat/", sessions.session_state, name="session_state"),
     path("sessiyalar/<int:pk>/kamera.jpg", sessions.session_camera, name="session_camera"),

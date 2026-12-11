@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Yangi sessiya{% endblock %}
+{% block topbar_title %}Yangi sessiya{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{% url 'dashboard' %}">Bosh sahifa</a> / Yangi sessiya</p>
+    <h1>Yangi sessiya</h1>
+    <p class="muted">Sinfni tanlang va sessiyani boshlang. Tizim xona kamerasiga ulanadi va kelgan oʻquvchilarni avtomatik belgilaydi.</p>
+  </div>
+</div>
+
+{% for s in live_sessions %}
+<div class="banner warn">
+  Sizda davom etayotgan sessiya bor: <b>{{ s.school_class }}</b>, {{ s.room }} ({{ s.started_at|date:"H:i" }} dan).
+  <a href="{% url 'session_detail' s.pk %}">Davomat oynasiga oʻtish</a>
+</div>
+{% endfor %}
+
+<div class="cols-2 start-layout">
+  <form method="post" action="{% url 'session_new' %}" class="card flush">
+    {% csrf_token %}
+    <div class="card-head"><span class="step-no">1</span><h2>Sinf va xona</h2></div>
+    <div class="card-body">
+      {% if options %}
+      <div class="pick-grid" role="radiogroup" aria-label="Sinf va xona">
+        {% for o in options %}
+        <label class="pick{% if not o.ready %} disabled{% endif %}">
+          <input type="radio" name="assignment" value="{{ o.assignment.pk }}" required
+                 {% if not o.ready %}disabled{% elif chosen == o.assignment.pk|stringformat:"s" %}checked{% endif %}>
+          <span class="pick-top">
+            <b>{{ o.assignment.school_class }}</b>
+            {% if o.camera %}
+            <span class="badge {% if o.camera.status == 'online' %}ok{% elif o.camera.status == 'offline' %}bad{% else %}warn{% endif %}" title="Kamera holati">{{ o.camera.get_status_display }}</span>
+            {% endif %}
+          </span>
+          <span class="pick-sub"><svg class="ic"><use href="#i-room"/></svg>{{ o.assignment.room }}{% if o.camera %} · {{ o.camera.name }}{% endif %}</span>
+          <span class="pick-sub"><svg class="ic"><use href="#i-students"/></svg>{{ o.students }} oʻquvchi{% if o.students %} · {{ o.with_photos }} tasi yuz rasmi bilan{% endif %}</span>
+          {% if o.problem %}
+          <span class="pick-problem">{{ o.problem }}{% if o.own_live %} — <a href="{% url 'session_detail' o.live_session.pk %}">ochish</a>{% endif %}</span>
+          {% elif o.students and o.with_photos < o.students %}
+          <span class="pick-note">{{ o.students }} tadan {{ o.with_photos }} tasini kamera taniydi, qolganlarini qoʻlda belgilaysiz</span>
+          {% endif %}
+        </label>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <span class="es-ic"><svg class="ic"><use href="#i-link"/></svg></span>
+        <b>Sinf biriktirilmagan</b>
+        <span>Sizga hali sinf va xona biriktirilmagan. Administratorga murojaat qiling.</span>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if options %}
+    <div class="card-head" style="border-top:1px solid var(--border-soft)"><span class="step-no">2</span><h2>Rejim</h2></div>
+    <div class="card-body">
+      <label class="check-row">
+        {{ form.pilot_blind }}
+        <span><b>{{ form.pilot_blind.label }}</b><span class="muted small">{{ form.pilot_blind.help_text }}. Pilot sinovida aniqlikni oʻlchash uchun ishlatiladi; oddiy darsda belgilamang.</span></span>
+      </label>
+    </div>
+    <div class="card-foot row">
+      <a class="btn" href="{% url 'dashboard' %}">Bekor qilish</a>
+      <span class="spacer"></span>
+      <button class="btn primary" type="submit"><svg class="ic"><use href="#i-play"/></svg>Sessiyani boshlash</button>
+    </div>
+    {% endif %}
+  </form>
+
+  <aside class="card">
+    <h2 style="margin:0 0 14px">Sessiya qanday oʻtadi</h2>
+    <ol class="how-list">
+      <li><b>Kamera ulanadi.</b> Bir necha soniyada holat «Faol» boʻladi.</li>
+      <li><b>Kelganlar avtomatik belgilanadi.</b> Davomat oynasi har 2 soniyada yangilanadi.</li>
+      <li><b>Shubhalilarni tekshirasiz.</b> «Tekshirish kerak» roʻyxatidagilarni «Keldi» yoki «Kelmadi» qilasiz.</li>
+      <li><b>Yakunlab tasdiqlaysiz.</b> Dars oxirida sessiyani yakunlang va davomatni tasdiqlang.</li>
+    </ol>
+    <p class="muted small" style="margin:14px 0 0">Sessiya eng koʻpi bilan {{ max_minutes }} daqiqa davom etadi, keyin avtomatik yopiladi.</p>
+  </aside>
+</div>
+{% endblock %}

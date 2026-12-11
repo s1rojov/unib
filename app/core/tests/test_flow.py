@@ -276,7 +276,7 @@ class FlowTests(TestCase):
     # --- Veb oqimi ---
     def test_teacher_web_flow(self):
         self.client.force_login(self.teacher)
-        resp = self.client.post(reverse("session_start"), {"assignment": self.assignment.pk})
+        resp = self.client.post(reverse("session_new"), {"assignment": self.assignment.pk})
         s = Session.objects.get()
         self.assertRedirects(resp, reverse("session_detail", args=[s.pk]))
         self.assertEqual(self.client.get(reverse("session_detail", args=[s.pk])).status_code, 200)
@@ -289,6 +289,47 @@ class FlowTests(TestCase):
         self.assertEqual(Session.objects.get().status, "confirmed")
         self.assertEqual(self.client.get(reverse("session_report", args=[s.pk])).status_code, 200)
         self.assertEqual(self.client.get(reverse("dashboard")).status_code, 200)
+
+    # --- O'qituvchi: bosh sahifa va alohida «Yangi sessiya» sahifasi ---
+    def test_start_options(self):
+        [o] = services.start_options(self.teacher)
+        self.assertTrue(o.ready)
+        self.assertEqual((o.students, o.with_photos), (4, 2))
+        s = self.start()
+        [o] = services.start_options(self.teacher)
+        self.assertFalse(o.ready)
+        self.assertTrue(o.own_live)
+        self.assertEqual(o.live_session, s)
+        self.assertEqual(services.start_options(self.other), [])
+
+    def test_session_new_page(self):
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("session_new"))
+        self.assertContains(resp, "Sessiyani boshlash")
+        self.assertRegex(resp.content.decode(), rf'value="{self.assignment.pk}" required\s+checked')  # yagona tayyor sinf
+        # bosh sahifada boshlash formasi yo'q — faqat alohida sahifaga havola
+        dash = self.client.get(reverse("dashboard"))
+        self.assertNotContains(dash, 'name="assignment"')
+        self.assertContains(dash, f'{reverse("session_new")}?a={self.assignment.pk}')
+        # kamera band — sahifa xabar bilan qayta ko'rsatiladi, sessiya ochilmaydi
+        s = self.start()
+        resp = self.client.post(reverse("session_new"), {"assignment": self.assignment.pk})
+        self.assertEqual(resp.status_code, 409)
+        self.assertContains(resp, "Davomat oynasiga oʻtish", status_code=409)
+        self.assertEqual(Session.objects.count(), 1)
+        self.assertContains(self.client.get(reverse("dashboard")), reverse("session_detail", args=[s.pk]))
+        # tanlanmagan sinf
+        self.assertEqual(self.client.post(reverse("session_new"), {}).status_code, 400)
+
+    def test_session_new_forbidden_for_admin_and_other(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse("session_new")).status_code, 403)
+        self.client.force_login(self.other)
+        resp = self.client.get(reverse("session_new"))
+        self.assertContains(resp, "Sinf biriktirilmagan")
+        resp = self.client.post(reverse("session_new"), {"assignment": self.assignment.pk})
+        self.assertEqual(resp.status_code, 400)  # boshqa o'qituvchining biriktiruvi tanlov ro'yxatida yo'q
+        self.assertEqual(Session.objects.count(), 0)
 
     def test_admin_pages_render(self):
         self.client.force_login(self.admin)

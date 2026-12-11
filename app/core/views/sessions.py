@@ -38,8 +38,9 @@ def dashboard(request):
         "today_present": today_records.filter(status=AttendanceRecord.Status.PRESENT).count(),
     }
     if user.is_teacher:
-        ctx["start_form"] = StartSessionForm(teacher=user)
-        ctx["live_sessions"] = services.visible_sessions(user).filter(status__in=Session.LIVE)
+        ctx["live_sessions"] = visible.filter(status__in=Session.LIVE)
+        ctx["to_confirm"] = visible.filter(status=Session.Status.ENDED).order_by("-started_at")[:5]
+        ctx["options"] = services.start_options(user)
     if user.is_admin:
         ctx["cameras"] = Camera.objects.select_related("room").all()
         ctx["live_sessions"] = Session.objects.filter(status__in=Session.LIVE).select_related("school_class", "room")
@@ -47,20 +48,38 @@ def dashboard(request):
     return render(request, "dashboard.html", ctx)
 
 
+def _start_page(request, form, status=200):
+    options = services.start_options(request.user)
+    chosen = form["assignment"].value()
+    if not chosen:  # tayyor biriktiruv bitta bo'lsa — darhol tanlangan
+        ready = [o for o in options if o.ready]
+        chosen = ready[0].assignment.pk if len(ready) == 1 else None
+    ctx = {
+        "form": form,
+        "options": options,
+        "chosen": str(chosen or ""),
+        "live_sessions": services.visible_sessions(request.user).filter(status__in=Session.LIVE),
+        "max_minutes": RecognitionSettings.get().session_max_minutes,
+    }
+    return render(request, "sessions/new.html", ctx, status=status)
+
+
 @login_required
-@require_POST
-def session_start(request):
+def session_new(request):
+    """Alohida «Yangi sessiya» sahifasi: sinf va xonani tanlash, rejim, boshlash."""
     if not request.user.is_teacher:
         raise PermissionDenied
+    if request.method != "POST":
+        return _start_page(request, StartSessionForm(teacher=request.user, initial={"assignment": request.GET.get("a")}))
     form = StartSessionForm(request.POST, teacher=request.user)
     if not form.is_valid():
         messages.error(request, "Sinf va xonani tanlang")
-        return redirect("dashboard")
+        return _start_page(request, form, status=400)
     try:
         s = services.start_session(request.user, form.cleaned_data["assignment"], form.cleaned_data["pilot_blind"])
     except services.SessionError as e:
         messages.error(request, str(e))
-        return redirect("dashboard")
+        return _start_page(request, form, status=409)
     return redirect("session_detail", pk=s.pk)
 
 

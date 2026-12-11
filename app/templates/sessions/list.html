@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Sessiyalar{% endblock %}
-{% block topbar_title %}Sessiyalar{% endblock %}
+{% block title %}Mening sessiyalarim{% endblock %}
+{% block topbar_title %}Mening sessiyalarim{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Sessiyalar</h1><p class="muted">Barcha darslar, davomat oynalari va hisobotlar</p></div>
+  <div><h1>Mening sessiyalarim</h1><p class="muted">Oʻtkazilgan darslar, davomat oynalari va hisobotlar</p></div>
+  {% if user.is_teacher %}<a class="btn primary" href="{% url 'session_new' %}"><svg class="ic"><use href="#i-play"/></svg>Yangi sessiya</a>{% endif %}
 </div>
 <div class="card flush">
   <div class="card-head">

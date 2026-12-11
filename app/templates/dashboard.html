@@ -10,8 +10,13 @@
     <p class="muted">{% today_uz %} · bugungi darslar va tizim holati</p>
   </div>
   <div class="row">
+    {% if user.is_admin %}
     <a class="btn" href="{% url 'session_list' %}"><svg class="ic"><use href="#i-sessions"/></svg>Barcha sessiyalar</a>
-    {% if user.is_admin %}<a class="btn primary" href="{% url 'cameras' %}"><svg class="ic"><use href="#i-camera"/></svg>Kameralar nazorati</a>{% endif %}
+    <a class="btn primary" href="{% url 'cameras' %}"><svg class="ic"><use href="#i-camera"/></svg>Kameralar nazorati</a>
+    {% else %}
+    <a class="btn" href="{% url 'session_list' %}"><svg class="ic"><use href="#i-sessions"/></svg>Mening sessiyalarim</a>
+    <a class="btn primary" href="{% url 'session_new' %}"><svg class="ic"><use href="#i-play"/></svg>Yangi sessiya</a>
+    {% endif %}
   </div>
 </div>
 
@@ -33,7 +38,50 @@
 
 <div class="dash-cols">
   <div>
+    {% if user.is_teacher %}
+    {% for s in live_sessions %}
+    <section class="now-card">
+      <span class="now-ic {% if s.status == 'active' %}ok{% elif s.status == 'disconnected' %}bad{% else %}warn{% endif %}"><svg class="ic"><use href="#i-radio"/></svg></span>
+      <div class="now-main">
+        <span class="now-label">Hozir dars davom etyapti</span>
+        <b>{{ s.school_class }} · {{ s.room }}</b>
+        <span class="muted small">{{ s.started_at|date:"H:i" }} da boshlangan · <span class="badge {% if s.status == 'active' %}ok{% elif s.status == 'disconnected' %}bad{% else %}warn{% endif %}">{{ s.status_label }}</span></span>
+      </div>
+      <a class="btn primary" href="{% url 'session_detail' s.pk %}">Davomat oynasini ochish<svg class="ic"><use href="#i-arrow"/></svg></a>
+    </section>
+    {% empty %}
+    <section class="now-card idle">
+      <span class="now-ic"><svg class="ic"><use href="#i-play"/></svg></span>
+      <div class="now-main">
+        <span class="now-label">Hozir faol dars yoʻq</span>
+        <b>Dars boshlanganda yangi sessiya oching</b>
+        <span class="muted small">Tizim xona kamerasiga ulanadi va kelgan oʻquvchilarni avtomatik belgilaydi.</span>
+      </div>
+      <a class="btn primary" href="{% url 'session_new' %}"><svg class="ic"><use href="#i-play"/></svg>Yangi sessiya</a>
+    </section>
+    {% endfor %}
+
+    {% if to_confirm %}
+    <section class="card flush">
+      <div class="card-head">
+        <h2>Tasdiqlash kutilmoqda</h2><span class="count-pill">{{ pending_confirm }} ta</span>
+        <span class="spacer"></span>
+        <a class="link-strong" href="{% url 'session_list' %}?status=ended">Hammasi</a>
+      </div>
+      <ul class="list">
+      {% for s in to_confirm %}
+        <li style="padding:0"><a class="list-link row" style="flex:1;padding:12px 22px;flex-wrap:nowrap" href="{% url 'session_detail' s.pk %}">
+          <span class="l-ic warn"><svg class="ic"><use href="#i-alert"/></svg></span>
+          <span class="l-main"><b>{{ s.school_class }}</b><span>{{ s.room }} · {{ s.started_at|date:"d.m.Y H:i" }}</span></span>
+          <span class="btn sm">Koʻrib tasdiqlash</span>
+        </a></li>
+      {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+    {% else %}
     {% include "_live_sessions_card.html" %}
+    {% endif %}
 
     <section class="card flush">
       <div class="card-head">
@@ -47,24 +95,35 @@
   <div>
     {% if user.is_teacher %}
     <section class="card flush">
-      <div class="card-head"><h2>Yangi sessiya</h2></div>
-      <div class="card-body">
-      {% if start_form.fields.assignment.queryset %}
-      <form method="post" action="{% url 'session_start' %}">
-        {% csrf_token %}
-        <div class="field" style="margin-bottom:12px"><label for="{{ start_form.assignment.id_for_label }}">Sinf va xona</label>{{ start_form.assignment }}</div>
-        <label class="small row" style="gap:8px;font-weight:500;margin-bottom:16px" title="{{ start_form.pilot_blind.help_text }}">{{ start_form.pilot_blind }} {{ start_form.pilot_blind.label }}</label>
-        <button class="btn primary block" type="submit"><svg class="ic"><use href="#i-play"/></svg>Sessiyani boshlash</button>
-      </form>
-      <p class="muted small" style="margin:12px 0 0">Sessiya boshlangach tizim xona kamerasiga avtomatik ulanadi.</p>
+      <div class="card-head">
+        <h2>Mening sinflarim</h2><span class="count-pill">{{ options|length }} ta</span>
+      </div>
+      {% if options %}
+      <ul class="list">
+      {% for o in options %}
+        <li>
+          <span class="l-ic {% if o.ready %}ok{% elif o.own_live %}warn{% else %}bad{% endif %}"><svg class="ic"><use href="#i-class"/></svg></span>
+          <span class="l-main">
+            <b>{{ o.assignment.school_class }}</b>
+            <span style="white-space:normal">{{ o.assignment.room }} · {{ o.students }} oʻquvchi{% if o.students %} · {{ o.with_photos }} tasi rasmli{% endif %}</span>
+          </span>
+          {% if o.own_live %}
+          <a class="btn sm" href="{% url 'session_detail' o.live_session.pk %}">Ochish</a>
+          {% elif o.ready %}
+          <a class="btn sm soft" href="{% url 'session_new' %}?a={{ o.assignment.pk }}" title="Shu sinf uchun yangi sessiya"><svg class="ic"><use href="#i-play"/></svg>Boshlash</a>
+          {% else %}
+          <span class="badge bad" title="{{ o.problem }}">Tayyor emas</span>
+          {% endif %}
+        </li>
+      {% endfor %}
+      </ul>
       {% else %}
-      <div class="empty-state" style="padding:16px 8px">
+      <div class="empty-state" style="padding:20px 16px">
         <span class="es-ic"><svg class="ic"><use href="#i-link"/></svg></span>
         <b>Sinf biriktirilmagan</b>
         <span>Sizga hali sinf va xona biriktirilmagan. Administratorga murojaat qiling.</span>
       </div>
       {% endif %}
-      </div>
     </section>
     {% endif %}
 
