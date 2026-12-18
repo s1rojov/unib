@@ -855,3 +855,24 @@ tbody tr.is-live td:first-child input { opacity: .35; }
 .att-tip { position: absolute; z-index: 50; pointer-events: none; background: var(--surface); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: var(--shadow-lg); white-space: nowrap; }
 @media (forced-colors: active) { .att-strip span, .att-stack i, .att-col i { forced-color-adjust: none; } }
+
+/* Ruhiy holat (3-bosqich) */
+.sig { margin: 2px 0; }
+.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 16px 0 24px; }
+.code-slip { border: 1px dashed var(--border-strong); border-radius: 12px; padding: 12px 14px; background: var(--surface, #fff); break-inside: avoid; }
+.code-slip.used { opacity: .55; }
+.code-slip .code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 22px; font-weight: 700; letter-spacing: .08em; margin: 6px 0; }
+.survey-card { max-width: 560px; width: 100%; }
+.survey .q { border: 0; padding: 0; margin: 0 0 20px; }
+.survey legend { font-weight: 600; margin-bottom: 8px; }
+.scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.scale-opt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border: 1px solid var(--border-strong); border-radius: 10px; cursor: pointer; }
+.scale-opt:has(input:checked) { border-color: var(--primary); background: var(--info-bg); }
+.scale-ends { display: flex; justify-content: space-between; margin-top: 4px; }
+.talk { margin: 8px 0 16px; gap: 8px; }
+.note { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px; white-space: pre-line; }
+@media print {
+  .no-print, .sidebar, .topbar, .messages { display: none !important; }
+  .code-slip.used { display: none; }
+}
+.bad-text { color: var(--bad); font-weight: 700; }

@@ -60,6 +60,7 @@
       Koʻrsatkich kuzatuvchi belgilari bilan solishtirib tekshiriladi (F-17).</p>
     {% if user.is_admin %}
     <form method="post" action="{% url 'consent_withdraw' st.pk %}" onsubmit="return confirm('Rozilik qaytariladi va shu oʻquvchining yigʻilgan qarash yozuvlari butunlay oʻchiriladi. Davom etasizmi?')">{% csrf_token %}
+      <input type="hidden" name="purpose" value="behavior">
       <p class="muted small">Asos: {{ consent.given_by }} ({{ consent.relation }}), {{ consent.get_document_type_display }} {{ consent.document_ref }}</p>
       <button class="btn danger">Rozilikni qaytarish</button></form>
     {% endif %}
@@ -67,6 +68,7 @@
     <p><span class="badge warn">Rozilik yoʻq</span> Qarash yozuvi yigʻilmaydi.</p>
     {% if consent_form %}
     <form method="post" action="{% url 'consent_give' st.pk %}">{% csrf_token %}
+      <input type="hidden" name="purpose" value="behavior">
       {% for f in consent_form %}<p><label for="{{ f.id_for_label }}">{{ f.label|capfirst }}</label><br>{{ f }}
         {% for e in f.errors %}<span class="badge bad">{{ e }}</span>{% endfor %}</p>{% endfor %}
       <button class="btn primary">Ota-ona roziligini qayd etish</button></form>
@@ -74,6 +76,63 @@
   {% endif %}
 </div>
 
-<h2>Ruhiy holat</h2>
-<div class="card"><p class="muted" style="margin:0">Hozir maʼlumot yigʻilmaydi. 3-bosqichda psixolog tasdiqlagan belgilar va oʻquvchi soʻrovnomasi qoʻshiladi; xulosani faqat psixolog chiqaradi.</p></div>
+<h2 id="ruhiy-holat">Ruhiy holat</h2>
+<p class="muted small">Yuz ifodasidan hech narsa aniqlanmaydi. Signal — tashxis emas: oʻquvchi oʻzining odatiy darajasidan ogʻgani yoki soʻrovnomada oʻzi aytgani. Xulosani faqat psixolog chiqaradi.</p>
+{% if wb %}
+<div class="card">
+  <h3 style="margin-top:0">Signallar</h3>
+  {% for s in wb.signals %}<div class="sig"><span class="badge {% if s.level == 3 %}bad{% elif s.level == 2 %}warn{% else %}info{% endif %}">{{ s.level_label }}</span> {{ s.text }} <span class="muted small">{{ s.since|date:"d.m.Y" }}</span></div>
+  {% empty %}<p class="muted" style="margin:0">Hozir signal yoʻq.</p>{% endfor %}
+  {% if not wb.private %}<p class="muted small">Soʻrovnoma javoblari va psixolog xulosalarini faqat psixolog koʻradi.</p>{% endif %}
+</div>
+{% if wb.private %}
+<div class="card flush"><div class="card-head"><h2>Soʻrovnoma javoblari</h2><span class="muted">oʻquvchining oʻzi aytgani, 5 — yaxshi</span></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Sana</th><th>Oʻrtacha</th>{% for q, v in wb.responses.0.answers %}<th class="hide-sm" title="{{ q }}">{{ forloop.counter }}</th>{% endfor %}<th>Gaplashmoqchi</th><th>Izoh</th></tr></thead>
+  <tbody>{% for r in wb.responses %}
+  <tr><td class="num">{{ r.response.submitted_at|date:"d.m.Y" }}</td><td class="num"><b>{{ r.score|floatformat:1 }}</b></td>
+    {% for q, v in r.answers %}<td class="num hide-sm {% if v == 1 %}bad-text{% endif %}" title="{{ q }}">{{ v }}</td>{% endfor %}
+    <td>{% if r.response.wants_talk %}<span class="badge bad">Ha</span>{% else %}—{% endif %}</td>
+    <td class="small">{{ r.response.comment|default:"—" }}</td></tr>
+  {% empty %}<tr><td colspan="9" class="muted">Javob yoʻq{% if not wb_consent %} — soʻrovnomaga rozilik qayd etilmagan{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% if wb.responses %}<p class="muted small">{% for q, v in wb.responses.0.answers %}{{ forloop.counter }} — {{ q }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+
+<div class="card"><h3 style="margin-top:0">Psixolog xulosalari</h3>
+  {% for n in wb.notes %}<div class="note"><span class="badge {% if n.level == 'support' %}bad{% elif n.level == 'watch' %}warn{% else %}ok{% endif %}">{{ n.get_level_display }}</span>
+    <span class="muted small">{{ n.created_at|date:"d.m.Y H:i" }} · {{ n.author.display_name }}{% if n.next_review %} · keyingi koʻrik {{ n.next_review|date:"d.m.Y" }}{% endif %}</span>
+    <div>{{ n.text }}</div></div>
+  {% empty %}<p class="muted">Xulosa yoʻq.</p>{% endfor %}
+  {% if note_form %}
+  <form method="post" action="{% url 'psych_note_add' st.pk %}" style="margin-top:16px">{% csrf_token %}
+    {% for f in note_form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}
+      {% if f.help_text %}<span class="muted small">{{ f.help_text }}</span>{% endif %}
+      {% for e in f.errors %}<span class="badge bad">{{ e }}</span>{% endfor %}</div>{% endfor %}
+    <button class="btn primary">Xulosani saqlash</button></form>
+  {% endif %}
+</div>
+{% endif %}
+{% endif %}
+
+<div class="card">
+  <h3 style="margin-top:0">Soʻrovnomaga rozilik</h3>
+  {% if wb_consent %}
+    <p><span class="badge ok">Rozilik amalda</span> {{ wb_consent.given_on|date:"d.m.Y" }} dan. Oʻquvchi soʻrovnomada qatnasha oladi.</p>
+    {% if user.is_admin %}
+    <form method="post" action="{% url 'consent_withdraw' st.pk %}" onsubmit="return confirm('Rozilik qaytariladi va shu oʻquvchining soʻrovnoma javoblari butunlay oʻchiriladi. Davom etasizmi?')">{% csrf_token %}
+      <input type="hidden" name="purpose" value="wellbeing">
+      <p class="muted small">Asos: {{ wb_consent.given_by }} ({{ wb_consent.relation }}), {{ wb_consent.get_document_type_display }} {{ wb_consent.document_ref }}</p>
+      <button class="btn danger">Rozilikni qaytarish</button></form>
+    {% endif %}
+  {% else %}
+    <p><span class="badge warn">Rozilik yoʻq</span> Oʻquvchiga soʻrovnoma kodi berilmaydi.</p>
+    {% if wb_consent_form %}
+    <form method="post" action="{% url 'consent_give' st.pk %}">{% csrf_token %}
+      <input type="hidden" name="purpose" value="wellbeing">
+      {% for f in wb_consent_form %}<p><label for="{{ f.id_for_label }}">{{ f.label|capfirst }}</label><br>{{ f }}
+        {% for e in f.errors %}<span class="badge bad">{{ e }}</span>{% endfor %}</p>{% endfor %}
+      <button class="btn primary">Ota-ona roziligini qayd etish</button></form>
+    {% endif %}
+  {% endif %}
+</div>
 {% endblock %}

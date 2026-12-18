@@ -2,7 +2,17 @@ from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
 
-from .models import Camera, Consent, RecognitionSettings, Room, SchoolClass, Student, TeacherAssignment, User
+from .models import (
+    Camera,
+    Consent,
+    PsychologistNote,
+    RecognitionSettings,
+    Room,
+    SchoolClass,
+    Student,
+    TeacherAssignment,
+    User,
+)
 
 
 class StartSessionForm(forms.Form):
@@ -310,3 +320,47 @@ class RecognitionSettingsForm(forms.ModelForm):
 
     def groups(self):
         return [(title, [self[f] for f in fields]) for title, fields in self.GROUPS]
+
+
+# ---------------------------------------------------------------------------
+# Ruhiy holat (3-bosqich)
+# ---------------------------------------------------------------------------
+class PsychNoteForm(forms.Form):
+    level = forms.ChoiceField(label="Holat", choices=PsychologistNote.Level.choices)
+    text = forms.CharField(label="Xulosa", widget=forms.Textarea(attrs={"rows": 4}), max_length=5000,
+                           help_text="Faqat psixologlar koʻradi, shifrlangan holda saqlanadi")
+    next_review = forms.DateField(label="Keyingi koʻrik", required=False,
+                                  widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
+
+    def clean_next_review(self):
+        v = self.cleaned_data["next_review"]
+        if v and v < timezone.localdate():
+            raise forms.ValidationError("Koʻrik sanasi oʻtmishda boʻlishi mumkin emas")
+        return v
+
+
+class SurveyCreateForm(forms.Form):
+    school_class = forms.ModelChoiceField(label="Sinf", queryset=SchoolClass.objects.all(), empty_label="Sinfni tanlang")
+    days = forms.IntegerField(label="Ochiq turadi (kun)", min_value=1, max_value=14, initial=3)
+
+
+SCALE = [(str(i), str(i)) for i in range(1, 6)]
+
+
+class SurveyAnswerForm(forms.Form):
+    """Oʻquvchi toʻldiradi. Savollar core.wellbeing.QUESTIONS dan."""
+
+    wants_talk = forms.BooleanField(label="Maktab psixologi bilan gaplashmoqchiman", required=False)
+    comment = forms.CharField(label="Yana nima demoqchisiz? (ixtiyoriy)", required=False, max_length=2000,
+                              widget=forms.Textarea(attrs={"rows": 3}))
+
+    def __init__(self, *args, **kwargs):
+        from .wellbeing import QUESTIONS
+
+        super().__init__(*args, **kwargs)
+        self.questions = []
+        for name, text, low, high in QUESTIONS:
+            self.fields[name] = forms.TypedChoiceField(label=text, choices=SCALE, coerce=int,
+                                                       widget=forms.RadioSelect, error_messages={"required": "Javob bering"})
+            self.questions.append((self[name], low, high))
+        self.order_fields([q[0] for q in QUESTIONS] + ["wants_talk", "comment"])

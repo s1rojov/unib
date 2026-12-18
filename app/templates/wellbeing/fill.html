@@ -1,0 +1,18 @@
+{% extends "wellbeing/public_base.html" %}
+{% block body %}
+<h1>Oʻzingizni qanday his qilyapsiz?</h1>
+<p class="muted">Har bir savolga 1 dan 5 gacha javob bering. Toʻgʻri yoki notoʻgʻri javob yoʻq.</p>
+<form method="post" class="survey">{% csrf_token %}
+  {% for f, low, high in form.questions %}
+  <fieldset class="q">
+    <legend>{{ forloop.counter }}. {{ f.label }}</legend>
+    <div class="scale">{% for r in f %}<label class="scale-opt">{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div>
+    <div class="scale-ends small muted"><span>1 — {{ low }}</span><span>5 — {{ high }}</span></div>
+    {% for e in f.errors %}<span class="badge bad">{{ e }}</span>{% endfor %}
+  </fieldset>
+  {% endfor %}
+  <label class="row talk">{{ form.wants_talk }} {{ form.wants_talk.label }}</label>
+  <div class="field"><label for="{{ form.comment.id_for_label }}">{{ form.comment.label }}</label>{{ form.comment }}</div>
+  <button class="btn primary block">Yuborish</button>
+</form>
+{% endblock %}

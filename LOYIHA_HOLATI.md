@@ -1,7 +1,7 @@
 # Loyiha holati — Yuzni tanish orqali sinf davomati (MVP)
 
-**Sana:** 11.12.2026 (hujjat kod bilan solishtirilib yangilandi)
-**Bosqich:** 1-bosqich (MVP: davomat). Kod yozilgan va lokal sinovdan o'tgan. Pilot hali o'tkazilmagan.
+**Sana:** 18.12.2026 (hujjat kod bilan solishtirilib yangilandi)
+**Bosqich:** 1-bosqich (davomat) tayyor; 2-bosqich (darsdagi qiziqish) va 3-bosqich (ruhiy holat) kodi yozilgan. Hammasi lokal sinovdan o'tgan. Pilot hali o'tkazilmagan.
 **Asos:** «Texnik topshiriq: Yuzni tanish orqali sinf davomati (MVP)» (12 bet).
 **Ishga tushirish:** `ishga_tushirish.bat` — bitta buyruq bilan, kompyuter kamerasi bilan; batafsil: [LOKAL_ISHGA_TUSHIRISH.md](LOKAL_ISHGA_TUSHIRISH.md). Docker bo'yicha: [README.md](README.md).
 
@@ -14,9 +14,10 @@
 | Funksional talablar F-01 … F-17 | ✅ Hammasi amalga oshirilgan |
 | Lokal ishga tushirish (SQLite, kompyuter kamerasi) | ✅ Ishlaydi, tekshirilgan |
 | Haqiqiy yuzni tanish (YuNet + SFace) | ✅ Video va kompyuter kamerasida tekshirilgan |
-| Avtomatik testlar | ✅ 99 ta, hammasi o'tadi (11.12.2026) |
+| Avtomatik testlar | ✅ 120 ta, hammasi o'tadi (18.12.2026) |
 | O'quvchi profili (F-18), psixolog / sinf rahbari ruxsatlari (F-21) | ✅ Yozilgan, testlangan; real darsda sinalmagan |
 | Darsdagi xatti-harakat (F-20): doskaga / yon tomonga / pastga / yuzi ko'rinmadi, vaqt chizig'i, kuzatuvchi bilan moslik | ✅ Yozilgan, testlangan; real darsda sinalmagan, «pastga» chegarasi pilotda kalibrlanadi |
+| Ruhiy holat (3-bosqich): og'ish signallari, o'quvchi so'rovnomasi (bir martalik kod), psixolog xulosasi | ✅ Yozilgan, testlangan; real maktabda sinalmagan. Chegaralar psixolog bilan kalibrlanadi. Buyurtmachi tasdig'i kerak (5-bo'lim) |
 | Sinfdagi odam soni (yuz rasmisiz) | ✅ Yozilgan, testlangan; real darsda sinalmagan |
 | Kamera manzilini IP/login/paroldan yig'ish (Hikvision, Dahua, boshqa) | ✅ Yozilgan, testlangan; haqiqiy IP kamerada sinalmagan |
 | Docker Compose (PostgreSQL + HTTPS) | ⚠️ Fayllar tayyor, lekin build qilib **sinalmagan** |
@@ -61,6 +62,8 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 | `app/vision/preview.py` | Jonli ko'rish: worker ichidagi HTTP server, kadr faqat xotiradan, yuz ramkalari |
 | `app/vision/tracker.py` | Yuz kuzatuvchi: sinfdagi odam sonini (yuz rasmisiz) hisoblash |
 | `app/vision/attention.py` | Har bir o'quvchining dars davomidagi holati (doskaga / yon / pastga / yuzi ko'rinmadi), 10 s lik vaqt chizig'i, bosh egilishi uchun shaxsiy asos (F-20) |
+| `app/core/wellbeing.py` | Ruhiy holat signal qoidalari (sof mantiq): o'quvchining o'z odatiy darajasidan og'ish, so'rovnoma signallari, savollar ro'yxati, chegaralar |
+| `app/core/views/wellbeing.py` | «Ruhiy holat» sahifasi, so'rovnoma ochish/yopish, kodlarni chop etish; o'quvchi tomoni `/sorovnoma/` (loginsiz) |
 | `app/core/importer.py` | O'quvchilar ro'yxatini Excel (.xlsx) yoki CSV fayldan o'qish (faqat xotirada) |
 | `app/core/views/profiles.py` | O'quvchi profili, xatti-harakat roziligini berish/qaytarish (F-18, F-21) |
 | `app/static/js/camera-url.js` | Kamera formasida RTSP manzilni jonli yig'ish (`forms.build_rtsp_url` bilan bir xil qoida) |
@@ -95,6 +98,7 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 | F-18 | O'quvchi profili | ✅ | Qatnashish tarixi, haftalik trend; har bir ko'rish audit jurnaliga yoziladi |
 | F-20 | Darsdagi xatti-harakat | ✅ | Kamera tanigan **yoki** o'qituvchi «Keldi» degan o'quvchi kuzatiladi («Kelmadi» desa — yo'q), faqat xatti-harakat roziligi bilan. Har kadrda holat: doskaga qaragan, yon tomonga (burilish > chegara), pastga (5 nuqtadan egilish, o'quvchining o'z odatiy holatiga nisbatan), joyida lekin yuzi ko'rinmadi. Yoziladi (`StudentLessonStat`): har holat soniyalari, eng uzun uzluksiz doskaga qaramagan vaqt, 10 s lik vaqt chizig'i. «Darsdagi diqqat» sahifasi (`/sessiyalar/<id>/diqqat/`): sinf egri chizig'i daqiqama-daqiqa, o'quvchilar jadvali, kuzatuvchi belgilari (F-17) bilan moslik foizi. Faqat psixolog va sinf rahbari ko'radi, har ko'rish auditda; profilda dars va hafta bo'yicha «Doskaga qaragan» ulushi |
 | F-21 | Profillarga ruxsat | ✅ | Psixolog va sinf rahbari (o'z sinfi) |
+| 3-bosqich | Ruhiy holat | ✅ | TZ raqami hali berilmagan. **Yuz ifodasidan hech narsa aniqlanmaydi.** Uch manba: (1) **og'ish signallari** — oxirgi 2 hafta o'quvchining o'zining oldingi 6 haftasi bilan solishtiriladi: qatnashish ≥25 p.p. pasaysa, «doskaga qaragan» ulushi ≥20 p.p. pasaysa (kamida 20 daqiqa kuzatuv bilan), ketma-ket 3 darsda yo'q bo'lsa; (2) **o'quvchi so'rovnomasi** — psixolog sinf uchun ochadi (1–14 kun), roziligi bor har bir o'quvchiga bir martalik 8 belgili kod (chop etiladi), o'quvchi `/sorovnoma/` da loginsiz 5 ta savolga 1–5 javob beradi, «psixolog bilan gaplashmoqchiman» belgisi va izoh (shifrlangan); signal: «gaplashmoqchi» (shoshilinch), o'rtacha < 2,5, biror savolga 1, o'z o'rtachasidan ≥1 ball pasayish; (3) **psixolog xulosasi** — holat (yaxshi / kuzatish kerak / yordam kerak), matn (shifrlangan), keyingi ko'rik sanasi; ko'rik sanasi kelsa signal. «Ruhiy holat» sahifasida signal ro'yxati: ko'rib chiqilmaganlar va shoshilinchlari birinchi. **Ko'rish:** og'ish signallari — psixolog va sinf rahbari; so'rovnoma javoblari, ulardan chiqqan signallar va xulosalar — faqat psixolog; administrator — faqat rozilikni qayd etadi. Har ko'rish auditda, javob va xulosa matni auditga yozilmaydi. Alohida rozilik («Ruhiy holat so'rovnomasi»): qaytarilsa javoblar va ishlatilmagan kodlar o'chadi, psixolog xulosalari qoladi |
 
 ### Nofunksional talablar
 
@@ -126,7 +130,7 @@ veb-ilova  (Django)  ◀── Fetch API, har 2 s ── brauzer (davomat oynasi
 
 | Sinov | Natija |
 |---|---|
-| Avtomatik testlar (`manage.py test`) | 99/99 o'tdi (11.12.2026; +16 darsdagi xatti-harakat: holatlar, vaqt chizig'i, egilish asosi, o'qituvchi belgisi, sahifa ruxsatlari, kuzatuvchi bilan moslik) |
+| Avtomatik testlar (`manage.py test`) | 120/120 o'tdi (18.12.2026; +21 ruhiy holat: signal qoidalari, so'rovnoma oqimi, bir martalik kod, rozilik qaytarilishi, ko'rish huquqlari, shifrlash. Oldingi: +16 darsdagi xatti-harakat: holatlar, vaqt chizig'i, egilish asosi, o'qituvchi belgisi, sahifa ruxsatlari, kuzatuvchi bilan moslik) |
 | Tanish tekshiruvi (30.11.2026) | Sinovda hech kim tanilmagan sababi: 15 o'quvchining 45 andozasi 2 ta rasm nusxasi edi, farq Δ = 0. Algoritm toza galereyada ikki kishini 0,88 / 0,87 ball bilan tanidi, galereyada yo'q odamni «Keldi» qilmadi |
 | Video fayl orqali to'liq zanjir: andoza → worker → davomat | 2 o'quvchi <1 s ichida tanildi (ball 0,91 / 0,93); kelmagan o'quvchi «Tekshirish kerak»da qoldi; yopilgandan keyin yozuvlar o'zgarmadi |
 | Andoza rad etilishi | Kichik yuz, 2 ta yuzli rasm, yuzsiz rasm — to'g'ri xabar bilan rad etildi |
@@ -149,6 +153,11 @@ Buyurtmachi tasdiqlaguncha shunday ishlaydi; hammasi o'zgartiriladi:
   - andoza: min. yuz 80 px, tiniqlik ≥ 60, burilish ≤ 35°, 3–10 ta namuna;
   - sessiya ≤ 120 daqiqa.
 - **Davomat uchun rozilik talab qilinmaydi** (buyurtmachi qarori, 20.11.2026): rasmi bor o'quvchi kamera bilan taniladi. Qarash yozuvi (F-20) esa faqat xatti-harakat roziligi bor o'quvchilar uchun yig'iladi. Bu TZ 5-bo'limi (ota-ona roziligi) va F-10/F-16 dan chetlanish — huquqiy jihati buyurtmachi zimmasida. Ota-ona roziligi qog'ozda tashkiliy tarzda olinishi tavsiya etiladi.
+- **Ruhiy holat (3-bosqich)** — buyurtmachi va maktab psixologi tasdiqlashi kerak:
+  - savollar ro'yxati va chegaralar (`core/wellbeing.py`) — vaqtinchalik, psixolog bilan kelishiladi;
+  - sinf rahbari faqat qatnashish va bosh yo'nalishi signallarini ko'radi; so'rovnoma va xulosa — faqat psixolog;
+  - rozilik qaytarilsa psixolog xulosalari o'chirilmaydi (mutaxassisning ish hujjati);
+  - «gaplashmoqchi» belgisiga psixolog qancha vaqtda javob berishi — tashkiliy tartib (tizim faqat ro'yxatda birinchi ko'rsatadi, xabar yubormaydi).
 - Liveness (telefondagi rasmga qarshi himoya) yo'q. Bu qayd etilgan xavf; asosiy himoya — o'qituvchi tasdig'i.
 
 ---
@@ -162,10 +171,11 @@ Buyurtmachi tasdiqlaguncha shunday ishlaydi; hammasi o'zgartiriladi:
   - Kerak bo'lmasa, `CAMERA_PREVIEW_ENABLED=0` bilan o'chiriladi.
   - Bu buyurtmachi bilan kelishilishi kerak, chunki administrator va o'qituvchi sinfni jonli kuzata oladi.
 
-- **Docker build va PostgreSQL** bilan ishlash hali sinalmagan. Kod PostgreSQL uchun yozilgan, testlar esa SQLite'da o'tgan.
+- **Docker build va PostgreSQL** bilan ishlash hali sinalmagan (18.12.2026: ishlab chiqish kompyuterida Docker ham, PostgreSQL ham o'rnatilmagan). Kod PostgreSQL uchun yozilgan, testlar esa SQLite'da o'tgan.
 - **Kamera bandligi:** kompyuter kamerasi bir vaqtda bitta dasturda ishlaydi. Sessiya ochiq paytda brauzer orqali andoza olib bo'lmaydi, kamera tekshiruvini ham o'tkazib bo'lmaydi.
 - **Bosh burilishi baholanishi taxminiy** (5 ta nuqtadan hisoblanadi) va pilotda kalibrlanishi kerak.
 - **Zaxira nusxalardan andozani o'chirish** — tashkiliy masala. Zaxira saqlash muddati belgilanishi kerak.
+- **Shrift Google Fonts'dan yuklanadi** (`base.html`) — «tashqi CDN'siz» talabiga zid; internetsiz tarmoqda tizim standart shrift bilan ishlaydi. Kerak bo'lsa shriftni `static/` ga ko'chirish kerak. O'quvchi so'rovnoma sahifasi tashqi manbaga murojaat qilmaydi.
 - **Lokal rejimda HTTPS yo'q.** Bu faqat `127.0.0.1` uchun; tarmoqqa ochishda Docker/Caddy varianti ishlatiladi.
 
 ---
@@ -187,6 +197,7 @@ Buyurtmachi tasdiqlaguncha shunday ishlaydi; hammasi o'zgartiriladi:
 | 10.12.2026 | Kamera formasi: «Ulanish rekvizitlari» bloki — kamera turi (Hikvision/HiWatch, Dahua/Imou, boshqa), IP, port, login, parol, kanal, oqim (asosiy/qo'shimcha); RTSP URL jonli yig'iladi, «Nusxa olish» tugmasi; JS o'chiq bo'lsa URL serverda yig'iladi. +3 ta test |
 | 11.12.2026 | O'qituvchi interfeysi: kirgandan keyin bosh sahifa (hozirgi dars yoki «Yangi sessiya» chaqiruvi, «Tasdiqlash kutilmoqda» ro'yxati, «Mening sinflarim» — kamera holati va tayyorligi bilan). Sessiya ochish chap menyudagi alohida «Yangi sessiya» sahifasiga ko'chirildi (`/sessiyalar/yangi/`): sinf kartalari (kamera holati, o'quvchilar va rasmlar soni, band yoki tayyor emasligi sababi), pilot rejimi izohi, sessiya qanday o'tishi. Menyu: «Darslar» → «Yangi sessiya», «Mening sessiyalarim». +3 ta test |
 | 11.12.2026 | Darsdagi xatti-harakat (F-20, 2-bosqich boshlanishi): `vision/attention.py` (`gaze.py` o'rniga), bosh egilishi (`estimate_pitch_ratio`), o'qituvchi «Keldi» degan o'quvchi ham kuzatiladi, «Darsdagi diqqat» sahifasi, profil va hisobotdan havola, parametr «Pastga qaragan: egilish nisbati farqi». Migratsiya `0008`. +16 ta test |
+| 18.12.2026 | Ruhiy holat (3-bosqich): `core/wellbeing.py` (signal qoidalari), «Ruhiy holat» sahifasi (`/ruhiy-holat/`), so'rovnoma va bir martalik kodlar (chop etish), o'quvchi sahifasi `/sorovnoma/` (loginsiz), psixolog xulosasi (shifrlangan), «Ruhiy holat so'rovnomasi» roziligi; psixolog kirgandan keyin «Ruhiy holat» sahifasiga tushadi. Migratsiya `0009`. +21 ta test |
 | 11.12.2026 | Hujjat kod bilan solishtirildi: test soni (80), rollar (psixolog, sinf rahbari), xatti-harakat roziligi, Excel import, yangi modullar qo'shildi |
 
 ## 8. Keyingi qadamlar
@@ -203,4 +214,5 @@ Buyurtmachi tasdiqlaguncha shunday ishlaydi; hammasi o'zgartiriladi:
    - server joyi va apparat tavsifi.
 4. **Pilot:** kamida 2 hafta, «mustaqil yo'qlama» rejimida. Shu davrda FP/FN/kechikish chegaralari tasdiqlanadi, so'ng T, Δ, N kalibrlanadi.
 5. **Xatti-harakat ko'rsatkichini tekshirish (F-20):** pilot darslarida kuzatuvchi belgilari (F-17) yuklanadi; «Darsdagi diqqat» sahifasidagi moslik foizi bo'yicha «Pastga qaragan» chegarasi va «Kamera tomonga qaragan» burilishi kalibrlanadi.
-6. **2-bosqichga o'tish darvozasi:** kuzatish qamrovi (F-14) va kuzatuvchi ma'lumotlari (F-17) bo'yicha qaror qabul qilinadi.
+6. **Ruhiy holat (3-bosqich):** maktab psixologi bilan savollar, chegaralar va «gaplashmoqchi» belgisiga javob tartibini kelishish; ota-ona rozilik shakliga so'rovnoma bandini qo'shish; bitta sinfda sinov so'rovnomasi.
+7. **2-bosqichga o'tish darvozasi:** kuzatish qamrovi (F-14) va kuzatuvchi ma'lumotlari (F-17) bo'yicha qaror qabul qilinadi.

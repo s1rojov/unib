@@ -1,0 +1,15 @@
+{% load ui %}<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block title %}Soʻrovnoma{% endblock %}</title>
+  <link rel="stylesheet" href="{% asset 'css/app.css' %}">
+</head>
+<body class="no-shell">
+<main class="auth-form survey-page">
+  <div class="auth-card survey-card">{% block body %}{% endblock %}</div>
+</main>
+</body>
+</html>

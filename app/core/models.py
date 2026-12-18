@@ -226,6 +226,7 @@ class Consent(models.Model):
     class Purpose(models.TextChoices):
         ATTENDANCE = "attendance", "Davomat (yuzni tanish)"
         BEHAVIOR = "behavior", "Xatti-harakat tahlili"
+        WELLBEING = "wellbeing", "Ruhiy holat soʻrovnomasi"
 
     class Status(models.TextChoices):
         ACTIVE = "active", "Amalda"
@@ -705,3 +706,99 @@ class ObserverAnnotation(models.Model):
         verbose_name = "kuzatuvchi belgisi"
         verbose_name_plural = "kuzatuvchi belgilari"
         ordering = ["at"]
+
+
+# ---------------------------------------------------------------------------
+# Ruhiy holat (3-bosqich): soʻrovnoma va psixolog xulosasi
+# Yuz ifodasidan hech narsa aniqlanmaydi. Javoblar va xulosalarni faqat psixolog koʻradi.
+# ---------------------------------------------------------------------------
+class WellbeingSurvey(models.Model):
+    """Bitta sinf uchun soʻrovnoma davri. Roziligi bor har bir oʻquvchiga bir martalik kod beriladi."""
+
+    school_class = models.ForeignKey(SchoolClass, verbose_name="sinf", on_delete=models.CASCADE, related_name="surveys")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+    closes_at = models.DateTimeField("yopilish vaqti")
+    closed_at = models.DateTimeField("qoʻlda yopilgan", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "soʻrovnoma"
+        verbose_name_plural = "soʻrovnomalar"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Soʻrovnoma #{self.pk} — {self.school_class}"
+
+    @property
+    def is_open(self) -> bool:
+        return self.closed_at is None and timezone.now() < self.closes_at
+
+
+class SurveyInvite(models.Model):
+    """Bir martalik kod: oʻquvchi login qilmasdan bitta javob yuboradi."""
+
+    survey = models.ForeignKey(WellbeingSurvey, on_delete=models.CASCADE, related_name="invites")
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="+")
+    code = models.CharField(max_length=16, unique=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["survey", "student"], name="uniq_survey_invite")]
+
+
+class WellbeingResponse(models.Model):
+    """Oʻquvchining oʻzi bergan javoblari (1–5, hammasida 5 — yaxshi). Izoh shifrlangan."""
+
+    survey = models.ForeignKey(WellbeingSurvey, on_delete=models.CASCADE, related_name="responses")
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="wellbeing_responses")
+    submitted_at = models.DateTimeField(default=timezone.now)
+    mood = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    sleep = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    safety = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    friends = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    workload = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    wants_talk = models.BooleanField("psixolog bilan gaplashmoqchi", default=False)
+    comment_encrypted = models.TextField(blank=True, editable=False)
+
+    class Meta:
+        verbose_name = "soʻrovnoma javobi"
+        verbose_name_plural = "soʻrovnoma javoblari"
+        ordering = ["-submitted_at"]
+        constraints = [models.UniqueConstraint(fields=["survey", "student"], name="uniq_survey_response")]
+
+    @property
+    def comment(self) -> str:
+        return crypto.decrypt_str(self.comment_encrypted)
+
+    @comment.setter
+    def comment(self, value: str):
+        self.comment_encrypted = crypto.encrypt_str(value) if value else ""
+
+
+class PsychologistNote(models.Model):
+    """Psixolog xulosasi. Faqat psixologlar koʻradi; matn shifrlangan."""
+
+    class Level(models.TextChoices):
+        OK = "ok", "Yaxshi"
+        WATCH = "watch", "Kuzatish kerak"
+        SUPPORT = "support", "Yordam kerak"
+
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="psych_notes")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+    level = models.CharField("holat", max_length=16, choices=Level.choices)
+    text_encrypted = models.TextField(blank=True, editable=False)
+    next_review = models.DateField("keyingi koʻrik", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "psixolog xulosasi"
+        verbose_name_plural = "psixolog xulosalari"
+        ordering = ["-created_at"]
+
+    @property
+    def text(self) -> str:
+        return crypto.decrypt_str(self.text_encrypted)
+
+    @text.setter
+    def text(self, value: str):
+        self.text_encrypted = crypto.encrypt_str(value) if value else ""

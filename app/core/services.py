@@ -5,6 +5,7 @@ Veb (views) va worker shu funksiyalardan foydalanadi; ruxsatlar shu yerda ham te
 from __future__ import annotations
 
 import logging
+import secrets
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -23,15 +24,20 @@ from .models import (
     Consent,
     FaceTemplate,
     ObserverAnnotation,
+    PsychologistNote,
     RecognitionSettings,
     SchoolClass,
     Session,
     Student,
     StudentLessonStat,
+    SurveyInvite,
     TeacherAssignment,
     User,
     VisibilityInterval,
+    WellbeingResponse,
+    WellbeingSurvey,
 )
+from . import wellbeing as wb
 
 log = logging.getLogger(__name__)
 Mark = AttendanceRecord.Mark
@@ -807,35 +813,58 @@ def active_consent(student: Student, purpose: str) -> Consent | None:
     return student.consents.filter(purpose=purpose, status=Consent.Status.ACTIVE).first()
 
 
-def give_behavior_consent(student: Student, user: User, **data) -> Consent:
+CONSENT_PURPOSES = (Consent.Purpose.BEHAVIOR, Consent.Purpose.WELLBEING)
+
+
+def give_consent(student: Student, user: User, purpose: str, **data) -> Consent:
     if not user.is_admin:
         raise PermissionDenied
+    if purpose not in CONSENT_PURPOSES:
+        raise SessionError("Notoʻgʻri rozilik maqsadi")
     try:
         with transaction.atomic():
-            c = Consent.objects.create(student=student, purpose=Consent.Purpose.BEHAVIOR, recorded_by=user, **data)
+            c = Consent.objects.create(student=student, purpose=purpose, recorded_by=user, **data)
     except IntegrityError:
         raise SessionError("Bu maqsad uchun amaldagi rozilik allaqachon bor")
     audit(user, "consent_give", student, field=c.purpose, new=c.status)
     return c
 
 
-def withdraw_behavior_consent(student: Student, user: User) -> int:
-    """Rozilikni qaytaradi va shu rozilik asosida yigʻilgan yozuvlarni oʻchiradi."""
+def withdraw_consent(student: Student, user: User, purpose: str) -> int:
+    """Rozilikni qaytaradi va shu rozilik asosida yigʻilgan yozuvlarni oʻchiradi.
+
+    Xatti-harakat — darsdagi qarash yozuvlari; ruhiy holat — soʻrovnoma javoblari va ishlatilmagan kodlar.
+    Psixolog xulosalari oʻchirilmaydi: bu mutaxassisning oʻz ish hujjati.
+    """
     if not user.is_admin:
         raise PermissionDenied
+    if purpose not in CONSENT_PURPOSES:
+        raise SessionError("Notoʻgʻri rozilik maqsadi")
     with transaction.atomic():
         active = list(Consent.objects.select_for_update().filter(
-            student=student, purpose=Consent.Purpose.BEHAVIOR, status=Consent.Status.ACTIVE
+            student=student, purpose=purpose, status=Consent.Status.ACTIVE
         ))
         if not active:
             raise SessionError("Amaldagi rozilik yoʻq")
         Consent.objects.filter(pk__in=[c.pk for c in active]).update(
             status=Consent.Status.WITHDRAWN, withdrawn_on=timezone.now()
         )
-        n, _ = StudentLessonStat.objects.filter(student=student).delete()
-        audit(user, "consent_withdraw", student, field=Consent.Purpose.BEHAVIOR,
+        if purpose == Consent.Purpose.BEHAVIOR:
+            n, _ = StudentLessonStat.objects.filter(student=student).delete()
+        else:
+            n, _ = WellbeingResponse.objects.filter(student=student).delete()
+            SurveyInvite.objects.filter(student=student, used_at__isnull=True).delete()
+        audit(user, "consent_withdraw", student, field=purpose,
               old=Consent.Status.ACTIVE, new=Consent.Status.WITHDRAWN, note=f"oʻchirilgan yozuvlar={n}")
     return n
+
+
+def give_behavior_consent(student: Student, user: User, **data) -> Consent:
+    return give_consent(student, user, Consent.Purpose.BEHAVIOR, **data)
+
+
+def withdraw_behavior_consent(student: Student, user: User) -> int:
+    return withdraw_consent(student, user, Consent.Purpose.BEHAVIOR)
 
 
 def behavior_consented_ids(school_class_id: int) -> set[int]:
@@ -1118,3 +1147,243 @@ def student_profile(student: Student) -> StudentProfile:
         gaze_seconds=tracked,
         frontal_share=sum(a.frontal_seconds for a in watched) / tracked if tracked else None,
     )
+
+
+# ---------------------------------------------------------------------------
+# Ruhiy holat (3-bosqich): signallar, soʻrovnoma, psixolog xulosasi
+# Yuz ifodasidan hech narsa aniqlanmaydi. Signal — tashxis emas; xulosani faqat psixolog chiqaradi.
+# Koʻrish huquqi: ogʻish signallari (qatnashish, bosh yoʻnalishi) — psixolog va sinf rahbari;
+# soʻrovnoma javoblari, ulardan chiqqan signallar va xulosalar — faqat psixolog.
+# ---------------------------------------------------------------------------
+SURVEY_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # 0/O, 1/I adashmasin
+SURVEY_CODE_LENGTH = 8
+SURVEY_MAX_DAYS = 14
+
+
+def can_manage_wellbeing(user: User) -> bool:
+    return user.is_psychologist
+
+
+def wellbeing_students(user: User):
+    return Student.objects.filter(school_class__in=profile_classes(user), is_active=True)
+
+
+def _deviation_inputs(student_ids: list[int], today: date) -> dict[int, tuple[list[wb.WeekStat], list[bool]]]:
+    """Har bir oʻquvchi uchun haftalik koʻrsatkichlar va oxirgi darslar (faqat tasdiqlangan), bir necha soʻrovda."""
+    weeks_back = wb.RECENT_WEEKS + wb.BASELINE_WEEKS + 1
+    start = timezone.make_aware(datetime.combine(today - timedelta(weeks=weeks_back), datetime.min.time()))
+    recs = list(
+        AttendanceRecord.objects.filter(
+            student_id__in=student_ids, session__status=Session.Status.CONFIRMED, session__started_at__gte=start
+        )
+        .exclude(session__pilot_blind=True, session__ground_truth_at__isnull=True)
+        .values_list("student_id", "session_id", "session__started_at", "status")
+        .order_by("-session__started_at")
+    )
+    stats = {
+        (x.student_id, x.session_id): x
+        for x in StudentLessonStat.objects.filter(student_id__in=student_ids, session_id__in={r[1] for r in recs})
+    }
+    weeks: dict[int, dict[date, wb.WeekStat]] = {}
+    statuses: dict[int, list[bool]] = {}
+    for sid, sess_id, started, status in recs:
+        came = status == AttendanceRecord.Status.PRESENT
+        statuses.setdefault(sid, []).append(came)
+        day = timezone.localtime(started).date()
+        monday = day - timedelta(days=day.weekday())
+        w = weeks.setdefault(sid, {}).setdefault(monday, wb.WeekStat(monday, 0, 0))
+        w.lessons += 1
+        w.present += came
+        st = stats.get((sid, sess_id))
+        if came and st is not None and st.tracked_seconds > 0:
+            w.frontal_seconds += st.frontal_seconds
+            w.tracked_seconds += st.tracked_seconds
+    return {
+        sid: (sorted(weeks.get(sid, {}).values(), key=lambda w: w.start, reverse=True), statuses.get(sid, []))
+        for sid in student_ids
+    }
+
+
+def _survey_answers(student_ids: list[int]) -> dict[int, list[wb.SurveyAnswer]]:
+    out: dict[int, list[wb.SurveyAnswer]] = {}
+    for r in WellbeingResponse.objects.filter(student_id__in=student_ids).order_by("-submitted_at"):
+        out.setdefault(r.student_id, []).append(_as_answer(r))
+    return out
+
+
+def _as_answer(r: WellbeingResponse) -> wb.SurveyAnswer:
+    return wb.SurveyAnswer(timezone.localtime(r.submitted_at).date(),
+                           {f: getattr(r, f) for f in wb.ANSWER_FIELDS}, r.wants_talk)
+
+
+def _latest_notes(student_ids: list[int]) -> dict[int, PsychologistNote]:
+    out: dict[int, PsychologistNote] = {}
+    for n in PsychologistNote.objects.filter(student_id__in=student_ids).select_related("author").order_by("-created_at"):
+        out.setdefault(n.student_id, n)
+    return out
+
+
+def _review_due(note: PsychologistNote | None, today: date) -> list[wb.Signal]:
+    if note and note.next_review and note.next_review <= today:
+        return [wb.Signal("review_due", wb.Level.MEDIUM,
+                          f"Rejalashtirilgan koʻrik vaqti keldi: {note.next_review:%d.%m.%Y}", note.next_review, True)]
+    return []
+
+
+@dataclass
+class SignalRow:
+    student: Student
+    signals: list[wb.Signal]
+    last_note: PsychologistNote | None = None
+
+    @property
+    def level(self) -> int:
+        return max(s.level for s in self.signals)
+
+    @property
+    def reviewed(self) -> bool:
+        """Psixolog eng soʻnggi signaldan keyin xulosa yozgan."""
+        if not self.last_note:
+            return False
+        return timezone.localtime(self.last_note.created_at).date() >= max(s.since for s in self.signals)
+
+
+def signal_rows(user: User, students, today: date | None = None) -> list[SignalRow]:
+    """Signali bor oʻquvchilar: koʻrib chiqilmaganlari va yuqori darajalilari birinchi."""
+    today = today or timezone.localdate()
+    students = list(students)
+    ids = [s.pk for s in students]
+    if not ids or not (user.is_psychologist or user.is_teacher):
+        return []
+    private = can_manage_wellbeing(user)
+    dev = _deviation_inputs(ids, today)
+    answers = _survey_answers(ids) if private else {}
+    notes = _latest_notes(ids) if private else {}
+    rows = []
+    for st in students:
+        weeks, statuses = dev[st.pk]
+        sig = wb.deviation_signals(weeks, statuses, today)
+        if private:
+            sig += wb.survey_signals(answers.get(st.pk, [])) + _review_due(notes.get(st.pk), today)
+        if sig:
+            rows.append(SignalRow(st, wb.sort_signals(sig), notes.get(st.pk)))
+    rows.sort(key=lambda r: (r.reviewed, -r.level, r.student.full_name))
+    return rows
+
+
+@dataclass
+class ResponseView:
+    response: WellbeingResponse
+    score: float
+    answers: list[tuple[str, int]]  # (savol, ball)
+
+
+@dataclass
+class WellbeingView:
+    private: bool  # psixolog: javoblar va xulosalar koʻrinadi
+    signals: list[wb.Signal]
+    responses: list[ResponseView]
+    notes: list[PsychologistNote]
+
+
+def student_wellbeing(user: User, student: Student) -> WellbeingView | None:
+    if not can_view_trends(user, student):
+        return None
+    rows = signal_rows(user, [student])
+    private = can_manage_wellbeing(user)
+    responses, notes = [], []
+    if private:
+        for r in student.wellbeing_responses.order_by("-submitted_at")[:20]:
+            responses.append(ResponseView(r, _as_answer(r).score,
+                                          [(q, getattr(r, f)) for f, q, _, _ in wb.QUESTIONS]))
+        notes = list(student.psych_notes.select_related("author")[:50])
+    return WellbeingView(private, rows[0].signals if rows else [], responses, notes)
+
+
+def add_psych_note(student: Student, user: User, level: str, text: str, next_review=None) -> PsychologistNote:
+    if not can_manage_wellbeing(user):
+        raise PermissionDenied
+    n = PsychologistNote(student=student, author=user, level=level, next_review=next_review)
+    n.text = text.strip()
+    n.save()
+    audit(user, "psych_note_create", student, field="level", new=level)  # matn auditga yozilmaydi
+    return n
+
+
+def _new_code() -> str:
+    while True:
+        code = "".join(secrets.choice(SURVEY_CODE_ALPHABET) for _ in range(SURVEY_CODE_LENGTH))
+        if not SurveyInvite.objects.filter(code=code).exists():
+            return code
+
+
+def normalize_code(raw: str) -> str:
+    return "".join(ch for ch in (raw or "").upper() if ch.isalnum())[:SURVEY_CODE_LENGTH * 2]
+
+
+def format_code(code: str) -> str:
+    return f"{code[:4]}-{code[4:]}"
+
+
+def wellbeing_consented_ids(school_class_id: int) -> set[int]:
+    return set(Consent.objects.filter(
+        purpose=Consent.Purpose.WELLBEING, status=Consent.Status.ACTIVE,
+        student__school_class_id=school_class_id, student__is_active=True,
+    ).values_list("student_id", flat=True))
+
+
+def create_survey(user: User, school_class: SchoolClass, days: int) -> WellbeingSurvey:
+    if not can_manage_wellbeing(user):
+        raise PermissionDenied
+    if not 1 <= days <= SURVEY_MAX_DAYS:
+        raise SessionError(f"Muddat 1–{SURVEY_MAX_DAYS} kun boʻlishi kerak")
+    ids = wellbeing_consented_ids(school_class.pk)
+    if not ids:
+        raise SessionError("Bu sinfda soʻrovnomaga roziligi bor oʻquvchi yoʻq. Rozilikni administrator qayd etadi")
+    with transaction.atomic():
+        sv = WellbeingSurvey.objects.create(school_class=school_class, created_by=user,
+                                            closes_at=timezone.now() + timedelta(days=days))
+        SurveyInvite.objects.bulk_create([SurveyInvite(survey=sv, student_id=i, code=_new_code()) for i in sorted(ids)])
+    audit(user, "survey_create", sv, note=f"sinf={school_class.pk} kodlar={len(ids)}")
+    return sv
+
+
+def close_survey(survey: WellbeingSurvey, user: User) -> None:
+    if not can_manage_wellbeing(user):
+        raise PermissionDenied
+    if survey.closed_at is None:
+        survey.closed_at = timezone.now()
+        survey.save(update_fields=["closed_at"])
+        audit(user, "survey_close", survey)
+
+
+def _invite_usable(inv: SurveyInvite) -> bool:
+    return (inv.used_at is None and inv.survey.is_open and inv.student.is_active
+            and active_consent(inv.student, Consent.Purpose.WELLBEING) is not None)
+
+
+def survey_invite(code: str) -> SurveyInvite | None:
+    """Kod yaroqli boʻlsa — taklifnoma. Yaroqsizlik sababi oʻquvchiga aytilmaydi."""
+    code = normalize_code(code)
+    if len(code) != SURVEY_CODE_LENGTH:
+        return None
+    inv = SurveyInvite.objects.select_related("survey", "student").filter(code=code).first()
+    return inv if inv and _invite_usable(inv) else None
+
+
+def submit_survey(code: str, answers: dict[str, int], wants_talk: bool, comment: str) -> WellbeingResponse:
+    code = normalize_code(code)
+    if set(answers) != set(wb.ANSWER_FIELDS) or not all(1 <= int(v) <= 5 for v in answers.values()):
+        raise SessionError("Hamma savolga javob bering")
+    with transaction.atomic():
+        inv = SurveyInvite.objects.select_for_update().select_related("survey", "student").filter(code=code).first()
+        if not inv or not _invite_usable(inv):
+            raise SessionError("Kod yaroqsiz yoki allaqachon ishlatilgan")
+        r = WellbeingResponse(survey=inv.survey, student=inv.student, wants_talk=bool(wants_talk),
+                              **{f: int(answers[f]) for f in wb.ANSWER_FIELDS})
+        r.comment = (comment or "").strip()[:2000]
+        r.save()
+        inv.used_at = r.submitted_at
+        inv.save(update_fields=["used_at"])
+    audit(None, "survey_submit", r, note=f"soʻrovnoma={inv.survey_id}")  # javob mazmuni auditga yozilmaydi
+    return r

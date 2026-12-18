@@ -24,8 +24,8 @@ WORKER_STALE_SECONDS = 15
 @login_required
 def dashboard(request):
     user = request.user
-    if user.is_psychologist:  # psixolog sessiya yuritmaydi — uning ish joyi oʻquvchi profillari
-        return redirect("profile_list")
+    if user.is_psychologist:  # psixolog sessiya yuritmaydi — uning ish joyi: signallar va profillar
+        return redirect("wellbeing_index")
     services.close_expired_sessions()
     visible = services.visible_sessions(user)
     today = visible.filter(started_at__date=timezone.localdate())

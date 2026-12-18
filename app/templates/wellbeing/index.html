@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Ruhiy holat{% endblock %}
+{% block topbar_title %}Ruhiy holat{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Ruhiy holat</h1>
+  <p class="muted">Eʼtibor talab qiladigan oʻquvchilar. Signal — tashxis emas: oʻquvchi <b>oʻzining odatiy darajasidan</b> ogʻgani yoki soʻrovnomada oʻzi aytgani.
+    Yuz ifodasidan hech narsa aniqlanmaydi. Xulosani faqat psixolog chiqaradi.</p></div>
+</div>
+
+<div class="card flush">
+  <div class="card-head"><h2>Signallar</h2><span class="spacer"></span>
+    <form method="get" class="row filter-form">
+      <select name="sinf" aria-label="Sinf" onchange="this.form.submit()">
+        <option value="">Barcha sinflar</option>
+        {% for c in classes %}<option value="{{ c.pk }}" {% if class_id == c.pk|stringformat:'d' %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    </form>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Oʻquvchi</th><th>Sinf</th><th>Signal</th>{% if private %}<th class="hide-sm">Oxirgi xulosa</th>{% endif %}<th style="text-align:right">Amal</th></tr></thead>
+    <tbody>{% for r in rows %}
+    <tr>
+      <td><span class="cell-main">{{ r.student.full_name }}</span></td>
+      <td>{{ r.student.school_class }}</td>
+      <td>{% for s in r.signals %}<div class="sig"><span class="badge {% if s.level == 3 %}bad{% elif s.level == 2 %}warn{% else %}info{% endif %}">{{ s.level_label }}</span> {{ s.text }} <span class="muted small">{{ s.since|date:"d.m" }}</span></div>{% endfor %}</td>
+      {% if private %}<td class="hide-sm">{% if r.last_note %}<span class="badge {% if r.last_note.level == 'support' %}bad{% elif r.last_note.level == 'watch' %}warn{% else %}ok{% endif %}">{{ r.last_note.get_level_display }}</span> <span class="muted small">{{ r.last_note.created_at|date:"d.m.Y" }}</span>{% if r.reviewed %}<br><span class="muted small">signal koʻrib chiqilgan</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
+      <td style="text-align:right"><a class="btn sm" href="{% url 'student_profile' r.student.pk %}#ruhiy-holat">Profil</a></td>
+    </tr>
+    {% empty %}<tr><td colspan="5" class="muted">Hozir signal yoʻq.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+<p class="muted small">Qatnashish va «doskaga qaragan» ulushi oxirgi 2 haftani undan oldingi 6 hafta bilan solishtiradi (kamida 2 hafta va 6 ta tasdiqlangan dars kerak).
+{% if not private %} Soʻrovnoma javoblari va psixolog xulosalarini faqat psixolog koʻradi.{% endif %}</p>
+
+{% if private %}
+<div class="grid">
+  <div class="card">
+    <h2>Yangi soʻrovnoma</h2>
+    <p class="muted small">Soʻrovnomaga roziligi bor har bir oʻquvchiga bir martalik kod beriladi. Oʻquvchi login qilmaydi. 5 ta savol, 1 daqiqa.</p>
+    <form method="post" action="{% url 'survey_create' %}">{% csrf_token %}
+      {% for f in survey_form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
+      <button class="btn primary">Soʻrovnoma ochish</button>
+    </form>
+  </div>
+  <div class="card flush">
+    <div class="card-head"><h2>Soʻrovnomalar</h2></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Sana</th><th>Sinf</th><th>Javob</th><th>Holat</th></tr></thead>
+      <tbody>{% for s in surveys %}
+      <tr><td class="num"><a href="{% url 'survey_detail' s.pk %}">{{ s.created_at|date:"d.m.Y" }}</a></td><td>{{ s.school_class }}</td>
+        <td class="num">{{ s.n_resp }} / {{ s.n_inv }}</td>
+        <td>{% if s.is_open %}<span class="badge ok">Ochiq</span>{% else %}<span class="badge">Yopilgan</span>{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="4" class="muted">Soʻrovnoma hali oʻtkazilmagan</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "wellbeing/public_base.html" %}
+{% block body %}
+<h1>Soʻrovnoma</h1>
+<p class="muted">Bu baho emas va hech kim sizni javobingiz uchun jazolamaydi. Javoblarni faqat maktab psixologi koʻradi.</p>
+{% if error %}<div class="banner bad">{{ error }}</div>{% endif %}
+<form method="post">{% csrf_token %}
+  <div class="field"><label for="code">Sizga berilgan kod</label>
+    <input id="code" name="code" autocomplete="off" autocapitalize="characters" placeholder="ABCD-EFGH" required autofocus></div>
+  <button class="btn primary block">Davom etish</button>
+</form>
+{% endblock %}

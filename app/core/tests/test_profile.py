@@ -180,7 +180,7 @@ class ProfileTests(TestCase):
     def test_psychologist_has_no_session_or_admin_access(self):
         s = services.start_session(self.teacher, self.assignment)
         self.client.force_login(self.psych)
-        self.assertRedirects(self.client.get(reverse("dashboard")), reverse("profile_list"))
+        self.assertRedirects(self.client.get(reverse("dashboard")), reverse("wellbeing_index"))
         for name, args in (("session_detail", [s.pk]), ("session_camera", [s.pk]), ("students", []), ("audit_log", [])):
             self.assertEqual(self.client.get(reverse(name, args=args)).status_code, 403, name)
 

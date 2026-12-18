@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from .views import cameras, crud, manage, profiles, sessions
+from .views import cameras, crud, manage, profiles, sessions, wellbeing
 
 urlpatterns = [
     path("", sessions.dashboard, name="dashboard"),
@@ -27,6 +27,16 @@ urlpatterns = [
     path("oquvchilar/<int:pk>/", profiles.student_profile, name="student_profile"),
     path("oquvchilar/<int:pk>/rozilik/", profiles.consent_give, name="consent_give"),
     path("oquvchilar/<int:pk>/rozilik/qaytarish/", profiles.consent_withdraw, name="consent_withdraw"),
+    path("oquvchilar/<int:pk>/xulosa/", profiles.psych_note_add, name="psych_note_add"),
+    # Ruhiy holat (psixolog; sinf rahbari — faqat ogʻish signallari)
+    path("ruhiy-holat/", wellbeing.wellbeing_index, name="wellbeing_index"),
+    path("ruhiy-holat/sorovnoma/yangi/", wellbeing.survey_create, name="survey_create"),
+    path("ruhiy-holat/sorovnoma/<int:pk>/", wellbeing.survey_detail, name="survey_detail"),
+    path("ruhiy-holat/sorovnoma/<int:pk>/yopish/", wellbeing.survey_close, name="survey_close"),
+    # Oʻquvchi soʻrovnomasi (login talab qilinmaydi, bir martalik kod)
+    path("sorovnoma/", wellbeing.survey_entry, name="survey_entry"),
+    path("sorovnoma/savollar/", wellbeing.survey_fill, name="survey_fill"),
+    path("sorovnoma/rahmat/", wellbeing.survey_thanks, name="survey_thanks"),
     # Boshqaruv (administrator)
     path("boshqaruv/", crud.manage_index, name="manage_index"),
     path("boshqaruv/parametrlar/", crud.settings_edit, name="settings_edit"),

@@ -65,6 +65,7 @@
       {% endif %}
       {% if user.has_profiles %}
       {% if user.is_teacher %}<div class="sb-section">Oʻquvchilar</div>{% endif %}
+      <a href="{% url 'wellbeing_index' %}" class="{% if u == 'wellbeing_index' or 'survey' in u %}active{% endif %}"><svg class="ic"><use href="#i-alert"/></svg>Ruhiy holat</a>
       <a href="{% url 'profile_list' %}" class="{% if 'profile' in u %}active{% endif %}"><svg class="ic"><use href="#i-students"/></svg>Oʻquvchi profillari</a>
       {% endif %}
       {% endif %}

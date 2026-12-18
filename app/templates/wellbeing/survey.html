@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Soʻrovnoma — {{ sv.school_class }}{% endblock %}
+{% block topbar_title %}Ruhiy holat / soʻrovnoma{% endblock %}
+{% block content %}
+<div class="page-head no-print">
+  <div><p class="crumbs"><a href="{% url 'wellbeing_index' %}">Ruhiy holat</a> / soʻrovnoma</p>
+  <h1>Soʻrovnoma: {{ sv.school_class }}</h1>
+  <p class="muted">Ochilgan {{ sv.created_at|date:"d.m.Y H:i" }} ({{ sv.created_by.display_name }}) ·
+    {% if sv.is_open %}<span class="badge ok">Ochiq</span> {{ sv.closes_at|date:"d.m.Y H:i" }} gacha{% else %}<span class="badge">Yopilgan</span>{% endif %}
+    · javob berdi: <b>{{ used }} / {{ invites|length }}</b></p></div>
+  <div class="row">
+    <button class="btn" type="button" onclick="window.print()">Kodlarni chop etish</button>
+    {% if sv.is_open %}<form method="post" action="{% url 'survey_close' sv.pk %}" onsubmit="return confirm('Soʻrovnoma yopiladi, ishlatilmagan kodlar yaroqsiz boʻladi. Davom etasizmi?')">{% csrf_token %}<button class="btn danger">Yopish</button></form>{% endif %}
+  </div>
+</div>
+
+<div class="banner warn no-print">Har bir kodni oʻquvchining oʻziga alohida bering. Kod bilan javob shu oʻquvchi nomiga yoziladi. Javoblarni faqat psixolog koʻradi.</div>
+
+<div class="codes">{% for inv, code in invites %}
+  <div class="code-slip {% if inv.used_at %}used{% endif %}">
+    <div class="small muted">{{ sv.school_class }}</div>
+    <div class="cell-main">{{ inv.student.full_name }}</div>
+    <div class="code">{{ code }}</div>
+    <div class="small">Manzil: <b>{{ entry_url }}</b></div>
+    <div class="small muted no-print">{% if inv.used_at %}Javob berdi {{ inv.used_at|date:"d.m H:i" }}{% else %}Javob yoʻq{% endif %}</div>
+  </div>
+{% endfor %}</div>
+
+{% if no_consent %}
+<div class="card no-print"><h2>Roziligi yoʻq oʻquvchilar ({{ no_consent|length }})</h2>
+<p class="muted small">Ularga kod berilmadi. Ota-ona roziligini administrator oʻquvchi profilida qayd etadi.</p>
+<p>{% for st in no_consent %}{{ st.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p></div>
+{% endif %}
+{% endblock %}
